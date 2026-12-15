@@ -1,0 +1,12 @@
+{
+  "identifier": "main",
+  "description": "Terminal and profile commands for the local workspace window",
+  "windows": ["main"],
+  "permissions": [
+    "allow-ssh-algorithms", "allow-terminal-start", "allow-terminal-read", "allow-terminal-respond", "allow-terminal-write",
+    "allow-terminal-resize", "allow-terminal-telnet-erase", "allow-terminal-close", "allow-terminal-clone", "allow-profiles-list",
+    "allow-terminal-script-pick", "allow-terminal-script-start",
+    "allow-session-script-start", "allow-session-script-poll", "allow-session-script-reply", "allow-session-script-stop",
+    "allow-profile-save", "allow-profile-delete", "allow-transcript-save", "allow-comparison-open"
+  ]
+}

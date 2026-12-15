@@ -1,0 +1,55 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import type { ScriptKind } from '../preferences';
+
+export type Endpoint = { host: string; port: number };
+export type Dimensions = { cols: number; rows: number };
+export type TerminalType = 'xterm-256color' | 'xterm' | 'vt100';
+export type TerminalSettings = Dimensions & { term: TerminalType; scrollback: number };
+export const defaultSshTerminal: TerminalSettings = { term: 'xterm-256color', cols: 80, rows: 24, scrollback: 500 };
+export type Shell = 'default' | 'cmd' | 'wsl' | 'bash';
+export type Protocol = 'ssh' | 'telnet';
+export type Auth = { method: 'auto' } | { method: 'key'; path: string; passphrase: string };
+export type Connection = { protocol: 'local'; shell: Shell }
+  | { protocol: 'ssh'; endpoint: Endpoint; username: string; auth: Auth; term: TerminalType }
+  | { protocol: 'telnet'; endpoint: Endpoint; acknowledged: boolean };
+export type Profile = { id: number | null; name: string; folder: string; protocol: Protocol; endpoint: Endpoint; username: string; terminal: TerminalSettings };
+export type SshAlgorithms = { ciphers: string[]; macs: string[]; hostKeys: string[]; keyExchange: string[]; compression: string[] };
+export type Start = { kind: 'opened'; id: number };
+export type SshPrompt = { round: number } & (
+  { kind: 'legacyCompatibility' } |
+  { kind: 'trust'; fingerprint: string } |
+  { kind: 'challenge'; password: boolean; name: string; instructions: string; prompts: { label: string; echo: boolean }[] });
+export type TerminalControl = SshPrompt | { kind: 'ready'; round: 0 };
+
+export const native = isTauri;
+export const desktop = {
+  start: (request: Connection, { cols, rows }: Dimensions = defaultSshTerminal) =>
+    invoke<Start>('terminal_start', { request, dimensions: { cols, rows } }),
+  clone: (id: number, { cols, rows }: Dimensions = defaultSshTerminal) =>
+    invoke<Start>('terminal_clone', { id, dimensions: { cols, rows } }),
+  pickScript: (scriptKind: ScriptKind) => invoke<string | null>('terminal_script_pick', { scriptKind }),
+  runScript: (scriptKind: ScriptKind, path: string) =>
+    invoke<Start>('terminal_script_start', { scriptKind, path, dimensions: { cols: 80, rows: 24 } }),
+  startSessionScript: (id: number | undefined, path: string, scriptKind: ScriptKind) =>
+    invoke<boolean>('session_script_start', { id: id ?? null, path, scriptKind }),
+  pollSessionScript: (id: number) => invoke<string>('session_script_poll', { id }),
+  replySessionScript: (id: number, reply: string) => invoke<void>('session_script_reply', { id, reply }),
+  stopSessionScript: (id: number) => invoke<void>('session_script_stop', { id }),
+  sshAlgorithms: () => invoke<SshAlgorithms>('ssh_algorithms'),
+  read: (id: number) => invoke<ArrayBuffer>('terminal_read', { id }),
+  respond: (id: number, round: number, answers: string[]) => invoke<void>('terminal_respond', { id, round, answers }),
+  write: (id: number, data: string) => invoke<void>('terminal_write', { id, data }),
+  telnetErase: (id: number) => invoke<void>('terminal_telnet_erase', { id }),
+  resize: (id: number, dimensions: Dimensions) => invoke<void>('terminal_resize', { id, dimensions }),
+  close: (id: number) => invoke<void>('terminal_close', { id }),
+  profiles: () => invoke<Profile[]>('profiles_list'),
+  save: (profile: Profile) => invoke<Profile>('profile_save', { profile }),
+  delete: (id: number) => invoke<void>('profile_delete', { id }),
+  export: (transcript: string) => invoke<boolean>('transcript_save', { transcript }),
+  openComparison: (title: string, value: Comparison) => invoke<void>('comparison_open', { title, light: value.light, snapshot: JSON.stringify(value) }),
+  readComparison: async () => {
+    const buffer = await invoke<ArrayBuffer>('comparison_read');
+    return JSON.parse(new TextDecoder().decode(buffer)) as Comparison;
+  },
+};
+import type { Comparison } from '../comparison/snapshot';

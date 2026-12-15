@@ -1,0 +1,37 @@
+# Histórico
+
+## 0.1.0 · checkpoint de desenvolvimento
+
+- Workspace Tauri com terminal xterm.js, temas e idiomas pt-BR/en.
+- Shell local, SSH2 com senha/chave e Telnet com confirmação.
+- Perfis SQLite em pastas lógicas e fingerprints SHA-256 por host e porta.
+- Abas arrastáveis, divisão em dois painéis, pesquisa e exportação manual de histórico.
+- Matriz clean room e infraestrutura inicial de testes, build e empacotamento.
+- Instaladores NSIS e MSI para validar Windows x64, SBOMs CycloneDX e manifesto SHA-256.
+- Executáveis e ZIPs portáteis para Windows x86 e x64, com perfis e dados do WebView2 ao lado do executável.
+- Menus superiores compactos, navegação lateral por ícones e atalhos no rodapé.
+- Fundo preto no terminal escuro, cores personalizáveis e busca com realce e contador.
+- Perfis SSH abrem a aba diretamente e exibem avisos, senha e OTP conforme a solicitação do servidor.
+- Compatibilidade SSH com ECDH NIST, DH com SHA-2 e AES-CTR, com mensagens para falhas de negociação.
+- Emulação configurável por perfil SSH com os tipos Xterm 256 cores, Xterm e VT100, dimensões iniciais e histórico.
+- AES-128-GCM e consulta das cifras, MACs e assinaturas de chave usadas na negociação SSH2. Assinaturas RSA usam SHA-256 ou SHA-512.
+- Tentativa SSH de compatibilidade com RSA/SHA-1 e HMAC-SHA1 mediante confirmação para a conexão, com verificação do fingerprint preservada.
+- Paletas de terminal preto clássico, fundo creme e verde sobre preto, com regras de destaque para palavras e frases.
+- Barra inferior reorganizável com botões de texto e atalhos de teclado personalizáveis.
+- Clonagem de sessões SSH autenticadas em novas guias com shell independente.
+- Grupos de botões na barra inferior e acesso direto ao destaque por palavra e à importação de listas INI.
+- Ações Send String com escapes de terminal e botões para executar scripts locais VBScript e Python.
+- Continuação de linhas nos botões Send String com uma barra invertida no fim da linha.
+- Comparação de históricos entre guias em janela independente, com navegação por diferenças e preservação das cores do terminal.
+- Menu Janela com guias, mosaicos vertical e horizontal, cascata, grupo único de guias e seleção das sessões abertas.
+- Regex nos destaques de texto, mapeamento direto de teclas, Send String com espera por resposta e envio periódico por sessão.
+- VBScript com a API crt executado na sessão ativa e reorganização dos menus Ações e Scripts.
+- Destaques estáveis ao rolar o histórico, importação de regex das listas VanDyke e regras nomeáveis e recolhidas.
+- Janela de configurações arrastável com cabeçalho fixo e espera pelos prompts nas sequências de login Telnet.
+- Atalhos de copiar e colar no terminal, compatibilidade de VBScript e Python com a sessão ativa e suporte a múltiplos prompts em `WaitForStrings`.
+- Sequências Telnet em várias linhas evitam Enters duplicados e interrompem o envio da senha quando o equipamento volta a pedir o usuário.
+- Compatibilidade configurável de Backspace e Delete, com retorno do foco ao terminal após fechar as configurações.
+- Destaques prontos para prompts de usuário, senha e hostname e correspondência na linha inteira para regex que precisam de contexto.
+- Backspace e envio periódico salvos por servidor, com tecla alternativa e suporte ao comando Telnet Erase Character.
+- Comparação limitada às 700 linhas de texto anteriores à posição atual e regras de destaque sem sobreposição, com regex em palavra inteira por padrão.
+- Comparação recortada entre as duas ocorrências mais recentes do mesmo prompt em cada sessão, com aviso quando é necessário usar o histórico por linhas.

@@ -1,0 +1,66 @@
+# Guia do usuário
+
+## Terminal e sessões
+
+- Abra **Terminal local** ou escolha um shell no menu ao lado do botão de nova aba.
+- Use **Conexão rápida** para SSH2 ou Telnet. Para SSH2, informe host (IPv4, IPv6 literal ou DNS), porta e usuário. A opção **Automática** abre o terminal, mostra o aviso do servidor quando houver e apresenta os campos solicitados por ele, incluindo senha e OTP. Se a sua conta usa chave pública, selecione **Chave SSH** e informe o caminho absoluto da chave.
+- No primeiro acesso SSH, compare o SHA-256 mostrado com um valor confiável obtido fora do aplicativo e confirme somente se forem iguais. Um fingerprint alterado interrompe a conexão.
+- Para Telnet, confirme conscientemente o uso de texto claro. O servidor pode ecoar a entrada e controlar a sessão de login.
+- Para salvar metadados, use **Novo perfil** e indique a pasta como `Laboratório/Switches`. Um clique no perfil SSH abre a aba com o host, a porta e o usuário do perfil. Ações de editar e excluir ficam junto ao item. A senha e o OTP são enviados apenas na resposta ao servidor e ficam fora do perfil e do histórico do terminal.
+- Em **Editar perfil → Emulação**, selecione **Xterm · ANSI de 256 cores** para anunciar `xterm-256color`. Também é possível anunciar `xterm` ou `vt100` para compatibilidade com o servidor. Os três perfis usam o renderizador xterm.js. Defina linhas, colunas e tamanho do histórico. Novos perfis SSH começam em 24 linhas por 80 colunas e têm 500 linhas de histórico. A sessão acompanha o tamanho da aba após conectar. [Sequências suportadas pelo xterm.js](https://xtermjs.org/docs/api/vtfeatures/)
+- **Algoritmos SSH2** mostra a política padrão do cliente, incluindo AES-CTR de 128, 192 e 256 bits, AES-GCM de 128 e 256 bits, integridade HMAC-SHA-256 e HMAC-SHA-512 com as variantes EtM, além de Ed25519, ECDSA e RSA com SHA-256 ou SHA-512 para chaves do servidor. A compressão fica desativada. [Especificações SSH do OpenSSH](https://www.openssh.org/specs.html)
+- Se o servidor oferecer RSA com SHA-1 ou HMAC-SHA1 diante de uma incompatibilidade, o ManusTerm exibe **Compatibilidade SSH**. **Permitir nesta conexão** tenta novamente com esses algoritmos como alternativas para o mesmo servidor. O cliente continua verificando o fingerprint SHA-256 antes de enviar credenciais. [Compatibilidade com servidores SSH legados](https://www.openssh.org/legacy.html)
+- Selecione outra aba ou use **Dividir em colunas** ou **Dividir em linhas**. O app mostra um segundo terminal existente quando possível e abre o shell padrão quando necessário.
+- Em uma sessão SSH conectada, clique com o botão direito na guia ou abra o menu **Terminal** e selecione **Clonar sessão em nova guia**. O servidor abre um shell independente na mesma conexão autenticada. Cada guia pode ser fechada separadamente. O servidor precisa permitir mais de um canal na mesma conexão. [Protocolo de conexão SSH](https://www.rfc-editor.org/rfc/rfc4254.html)
+
+## Ferramentas
+
+Os menus **Arquivo**, **Editar**, **Exibir** e **Terminal** dão acesso às ações principais. A barra lateral abre o painel de sessões, um terminal local ou as configurações. Os botões de busca, copiar, colar, dividir e exportar ficam no rodapé.
+
+Os atalhos padrão são **Ctrl/Cmd+K** para conectar, **Ctrl/Cmd+Shift+T** para shell local e **Ctrl/Cmd+F** para buscar na saída e no histórico da aba ativa. A busca realça as ocorrências, mostra a posição atual e aceita expressão regular. Use **Enter** para avançar, **Shift+Enter** para voltar e **Esc** para fechar.
+
+A confirmação de múltiplas linhas antecede o envio. A exportação grava o texto do buffer em um novo arquivo TXT escolhido em diálogo. O histórico segue o limite do perfil SSH ou o padrão de 4.000 linhas das sessões locais e Telnet. Confira o conteúdo quanto a dados sensíveis.
+
+Com o terminal em foco, **Ctrl+C** copia uma seleção e **Ctrl+V** cola. **Ctrl+Shift+C** e **Ctrl+Shift+V** também funcionam. Use **Ctrl+C** sem seleção para interromper o programa em execução no terminal.
+
+Use **Terminal → Teclado do terminal** para ajustar Backspace e Delete. **Backspace neste servidor** salva a escolha para o mesmo endereço, protocolo e porta. Se Backspace não apagar, **Shift+Backspace** testa o outro código. No Telnet direto, a opção **Apagar caractere (Telnet EC)** também envia o comando de edição do protocolo. No modo automático, o Backspace acompanha o modo solicitado pelo terminal, com Ctrl+H como padrão no Telnet direto e DEL nas demais sessões. [RFC 854](https://www.rfc-editor.org/rfc/rfc854.html)
+
+Em **Exibir**, alterne entre tema escuro e claro. Em **Configurações → Aparência**, escolha uma paleta para o terminal ou acompanhe a aparência da interface. **Preto clássico**, **Fundo creme** e **Verde sobre preto** são inspiradas nos esquemas do SecureCRT. Ajuste a cor do texto e do fundo individualmente. **Restaurar cores do tema** reaplica os valores da paleta selecionada.
+
+Abra **Destaques** na lateral ou no menu **Editar** e escolha a cor do texto e do fundo. **Palavra inteira** diferencia `UP` de `BACKUP`. Para colorir nomes de interfaces, marque **Expressão regular (regex)**.
+
+- Gigabit, Gi e Ge usam `\b(?:Gigabit(?:Ethernet)?|Gi|Ge)[0-9]+(?:/[0-9]+)*/?(?:\.[0-9]+)?`.
+- Ethernet e Eth usam `\b(?:Ethernet|Eth)[0-9]+(?:/[0-9]+)*/?(?:\.[0-9]+)?`.
+
+Digite o padrão sem as barras delimitadoras. O mecanismo de destaques aceita RE2 e usa PCRE2 para padrões com recursos adicionais, como retroreferências. **Adicionar UP e DOWN** cria os dois destaques literais. **Importar lista .ini** aceita vários arquivos de `VanDyke/Config/Keywords` na mesma seleção e preserva a cor, a opção de maiúsculas e minúsculas e o modo de linha das listas. As regras de expressão aparecem com a indicação **Regex**.
+
+Clique no cabeçalho de uma regra para abrir ou recolher suas opções. **Nome da regra** altera o título exibido. Arraste o cabeçalho da janela **Configurações** para movê-la. O botão **Fechar** fica no cabeçalho enquanto o conteúdo rola.
+
+**Adicionar destaques de prompts** cria regras editáveis para rótulos de usuário e senha e para hostnames em formatos como `SW-01>`, `<SW-01>` e `[SW-01]`. As regras reconhecem o prompt mesmo quando o comando aparece logo depois do hostname. Regex com âncoras ou que dependem de espaços ou do contexto vizinho avaliam a linha inteira, inclusive quando vieram de um INI antigo configurado para avaliar palavra por palavra.
+
+As regras atuam sobre a saída visível da tela principal e o histórico ao rolar. As regex exigem palavra inteira por padrão. Para permitir um trecho interno, desmarque **Palavra inteira** na regra. Quando duas regras disputam o mesmo texto, prevalece o trecho mais longo e a ordem da lista resolve os empates. A saída e os arquivos exportados preservam o texto original. Os programas com tela alternativa, como alguns editores de terminal, usam suas próprias cores. [API do xterm.js](https://xtermjs.org/docs/api/terminal/classes/terminal/)
+
+Na barra inferior, use **Criar grupo** e escolha o grupo no seletor. **Adicionar botão** permite escolher nome, ação, tecla e cor. Para criar uma ação só de teclado, use **Ações → Mapear tecla**. Clique em **Combinação de teclas** e pressione, por exemplo, F6. Edite os mapeamentos em **Configurações → Botões e atalhos**. As novas entradas aparecem no topo.
+
+- **Enviar string** envia a sequência à guia ativa. `\r` e uma quebra de linha no campo enviam Enter. Uma barra invertida no fim da linha continua o texto na linha seguinte. `\p` aguarda um segundo, `\p{2500}` aguarda 2,5 segundos e `\033` envia Escape. Use `\w{Texto do prompt}` para aguardar a saída antes de prosseguir. Em sequências no formato comando Telnet seguido de usuário e senha com pausas, o ManusTerm aguarda os prompts de login antes de enviar cada campo. O envio para após 30 segundos se um prompt esperado não aparecer. [Referência de sequências](https://www.vandyke.com/support/tips/literal-backslash-character-in-send-string-function.html)
+- **Executar VBScript** e **Executar Python** usam a guia ativa quando o arquivo chama a API `crt`. Scripts independentes abrem uma guia local. Na guia ativa, a compatibilidade cobre envio, leitura até um ou mais prompts, leitura de regiões da tela, status, pausa e gravação do texto capturado. `WaitForStrings` aceita prompts separados ou em uma lista, com tempo limite opcional. O menu **Scripts** permite selecionar o arquivo e cancelar a execução. O Windows precisa ter o mecanismo VBScript ou o Python 3 disponível, além das dependências usadas pelo arquivo. [Windows Script Host](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cscript) [Guia de scripts do SecureCRT](https://www.vandyke.com/support/tips/scripting/scripting_essentials.pdf)
+- **Inserir texto literal** mantém o comportamento dos botões criados nas edições anteriores. Uma colagem com quebras de linha pede confirmação antes do envio.
+
+Os grupos, botões, atalhos e destaques ficam salvos junto com as outras preferências.
+
+**Ações → Manter sessão ativa** envia um caractere literal, inclusive espaço, após o intervalo configurado sem digitação. Escolha 30, 50, 60 ou 120 segundos ou informe outro intervalo. Em SSH e Telnet, o ajuste é salvo por endereço, protocolo e porta e volta a ser ativado quando a sessão conecta. Para apagar a configuração salva, use **Desativar envio periódico** na mesma caixa.
+
+## Comparar texto entre guias
+
+Abra duas sessões e clique em **Comparar texto** na lateral. A mesma ação está no menu **Editar** e no menu de contexto da guia. Com mais de duas guias, escolha a outra sessão na lista. As colunas seguem a ordem das guias ou dos painéis divididos.
+
+A janela localiza em cada sessão o prompt mais recente até a posição atual e a ocorrência anterior do mesmo prompt. O trecho inclui o comando logo após o primeiro prompt, toda a saída disponível entre os dois e termina no segundo prompt. Em uma sessão sem esse par no histórico disponível, a janela avisa e usa até 700 linhas anteriores. Quando o histórico está rolado, a busca começa na última linha visível. As linhas iguais ficam alinhadas e as alterações são marcadas com − e +. Use as setas no cabeçalho para navegar entre grupos de diferenças. A janela preserva o tema, a cor do texto, as cores ANSI e os destaques configurados. As sessões continuam acessíveis na janela principal. O conteúdo comparado fica em memória até fechar a janela.
+
+## Organizar sessões no menu Janela
+
+- **Guias** mostra uma sessão por vez e mantém as guias acessíveis no topo.
+- **Mosaico vertical** põe os painéis lado a lado. **Mosaico horizontal** empilha os painéis. Novas sessões entram no mosaico automaticamente.
+- **Cascata** sobrepõe os painéis. Clique no cabeçalho de uma sessão ou escolha-a na lista numerada do menu **Janela** para trazê-la à frente.
+- **Grupo único de guias** reúne as duas divisões abertas por **Dividir em colunas** ou **Dividir em linhas** no menu **Ações**. A opção fica disponível quando essa divisão está ativa.
+
+Nos mosaicos e na cascata, os cabeçalhos trazem controles para minimizar, maximizar, restaurar e fechar painéis. Para reabrir um painel minimizado, selecione a sessão na lista do menu **Janela**. O ManusTerm lembra o último modo escolhido.

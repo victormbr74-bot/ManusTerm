@@ -1,0 +1,129 @@
+name: Desktop validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - run: npm ci
+      - run: npm audit --audit-level=low
+      - run: npm test
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit --file src-tauri/Cargo.lock
+
+  portable-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable --no-self-update
+      - run: rustup target add i686-pc-windows-msvc x86_64-pc-windows-msvc
+      - run: cargo test --locked --target i686-pc-windows-msvc --manifest-path src-tauri/Cargo.toml --features portable
+      - run: npm run build:portable
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manusterm-portable-windows
+          path: artifacts/
+          if-no-files-found: error
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            bundles: nsis
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+    runs-on: ${{ matrix.runner }}
+    env:
+      MANUSTERM_TARGET: ${{ matrix.target }}
+      MANUSTERM_BUNDLES: ${{ matrix.bundles }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: rustup update stable --no-self-update
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build packages
+        shell: bash
+        run: npm run tauri -- build --target "$MANUSTERM_TARGET" --bundles "$MANUSTERM_BUNDLES" -- --locked
+      - name: Stage Windows installers
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item artifacts -ItemType Directory -Force | Out-Null
+          $bundle = "src-tauri/target/$env:MANUSTERM_TARGET/release/bundle"
+          $arch = if ($env:MANUSTERM_TARGET.StartsWith('aarch64')) { 'arm64' } else { 'x64' }
+          $exe = @(Get-ChildItem "$bundle/nsis" -Filter '*-setup.exe')
+          if ($exe.Count -ne 1) { throw 'Expected one NSIS installer' }
+          Copy-Item -LiteralPath $exe[0].FullName -Destination "artifacts/ManusTerm-Setup-$arch.exe"
+          if ($arch -eq 'x64') {
+            $msi = @(Get-ChildItem "$bundle/msi" -Filter '*.msi')
+            if ($msi.Count -ne 1) { throw 'Expected one MSI installer' }
+            Copy-Item -LiteralPath $msi[0].FullName -Destination "artifacts/ManusTerm-$arch.msi"
+          }
+      - name: Stage macOS packages
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          bundle="src-tauri/target/$MANUSTERM_TARGET/release/bundle"
+          arch=x64
+          if [[ "$MANUSTERM_TARGET" == aarch64-* ]]; then arch=arm64; fi
+          dmgs=( "$bundle"/dmg/*.dmg )
+          test "${#dmgs[@]}" -eq 1 && test -f "${dmgs[0]}"
+          cp "${dmgs[0]}" "artifacts/ManusTerm-$arch.dmg"
+          ditto -c -k --keepParent "$bundle/macos/ManusTerm.app" "artifacts/ManusTerm-$arch.app.zip"
+      - name: SBOM and SHA-256
+        shell: bash
+        run: |
+          npm sbom --omit=dev --sbom-format cyclonedx > artifacts/frontend.cdx.json
+          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          (cd src-tauri && cargo cyclonedx --format json --target "$MANUSTERM_TARGET" --features custom-protocol --no-build-deps)
+          cp src-tauri/manusterm.cdx.json artifacts/backend.cdx.json
+          node scripts/checksums.mjs artifacts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manusterm-${{ matrix.target }}
+          path: artifacts/
+          if-no-files-found: error

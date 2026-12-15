@@ -1,0 +1,6 @@
+{
+  "identifier": "comparison",
+  "description": "Read-only snapshot for the native text comparison window",
+  "windows": ["comparison-*"],
+  "permissions": ["allow-comparison-read"]
+}
