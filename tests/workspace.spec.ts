@@ -48,7 +48,7 @@ test('loads and saves macOS portable preferences through the desktop store', asy
   await page.getByRole('dialog').getByLabel('Aparência').selectOption('dark');
   await expect.poll(() => page.evaluate(() =>
     JSON.parse(localStorage.getItem('fixture-portable') ?? '{}')['manusterm.theme'])).toBe('dark');
-  await expect(page.evaluate(() => localStorage.getItem('manusterm.theme'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('manusterm.theme'))).toBeNull();
   await page.reload();
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'dark');
 });
