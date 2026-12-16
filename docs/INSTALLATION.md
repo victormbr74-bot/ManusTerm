@@ -18,3 +18,11 @@ Windows utiliza os pacotes locais NSIS (`-setup.exe`) ou MSI quando disponíveis
 Neste checkpoint, o build local gerou `artifacts/ManusTerm-Setup-x64.exe` e `artifacts/ManusTerm-x64.msi`. O manifesto `artifacts/SHA256SUMS.txt` lista os hashes dos artefatos Windows, incluindo as versões portáteis. A assinatura digital está pendente. [Resultados Windows](TEST_RESULTS.md)
 
 macOS utiliza `.app` e `.dmg`. A distribuição pública deve passar pelo fluxo de assinatura Developer ID e notarização antes da validação de instalação via Gatekeeper. Confira os artefatos com procedência e os resultados por arquitetura. [Build Windows](BUILD_WINDOWS.md) · [Build macOS](BUILD_MACOS.md) · [Checklist](RELEASE_CHECKLIST.md)
+
+## macOS portátil
+
+Use `ManusTerm-Portatil-macOS-arm64.zip` em Apple Silicon ou `ManusTerm-Portatil-macOS-x64.zip` em Mac Intel. Extraia a pasta inteira para um local gravável e abra `ManusTerm.app` dentro dela.
+
+O aplicativo cria `ManusTermData` ao seu lado com os perfis, fingerprints SSH e preferências. Para mover o ambiente, feche o aplicativo e transfira a pasta inteira. Revise os caminhos absolutos de scripts e chaves que estiverem fora dela.
+
+Os pacotes macOS desta versão usam assinatura ad hoc. A notarização pública pela Apple exige credenciais de desenvolvedor. [Assinatura macOS no Tauri](https://v2.tauri.app/distribute/sign/macos/)

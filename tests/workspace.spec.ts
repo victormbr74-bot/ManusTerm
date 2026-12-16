@@ -24,6 +24,35 @@ test('identifies the browser preview and persists accessible appearance settings
   await expect(settings.getByLabel('Background color')).toHaveValue('#ffffff');
 });
 
+test('loads and saves macOS portable preferences through the desktop store', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { __MANUSTERM_PORTABLE_PREFS__: true });
+    const read = () => JSON.parse(localStorage.getItem('fixture-portable') ?? '{"manusterm.theme":"light"}');
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
+      invoke(command: string, args: { key: string; value: string | null }) {
+        if (command === 'portable_preferences_read') return Promise.resolve(read());
+        if (command === 'portable_preferences_write') {
+          const updated = read();
+          if (args.value === null) delete updated[args.key];
+          else updated[args.key] = args.value;
+          localStorage.setItem('fixture-portable', JSON.stringify(updated));
+        }
+        return Promise.resolve([]);
+      },
+    } });
+  });
+  await page.goto('/');
+  await expect(page.locator('.app')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByText('ManusTerm 0.1.1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Configurações', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Aparência').selectOption('dark');
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('fixture-portable') ?? '{}')['manusterm.theme'])).toBe('dark');
+  await expect(page.evaluate(() => localStorage.getItem('manusterm.theme'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('.app')).toHaveAttribute('data-theme', 'dark');
+});
+
 test('uses the side navigation, top menus and bottom shortcuts', async ({ page }) => {
   await page.goto('/');
   const sessions = page.getByRole('complementary', { name: 'Sessões' });

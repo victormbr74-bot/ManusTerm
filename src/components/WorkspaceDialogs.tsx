@@ -6,6 +6,7 @@ import { desktop, type SerialSettings, type SftpListing } from '../services/desk
 import { isScriptAction, readPreference, type ButtonAction } from '../preferences';
 import { errorMessage, messages, type Language } from '../locales/messages';
 import { workspaceMessages } from '../locales/workspace';
+import { storePreference } from '../preference-storage';
 
 export type LibraryItem = { id: string; name: string; action: ButtonAction; text: string };
 export const libraryPreference = 'manusterm.commandLibrary';
@@ -96,7 +97,7 @@ export function SerialDialog({ language, pending, error, close, connect }: {
       event.preventDefault();
       const selection = { ...settings, port: settings.port.trim() };
       if (!selection.port || pending) return;
-      localStorage.setItem(serialPreference, JSON.stringify(selection));
+      storePreference(serialPreference, JSON.stringify(selection));
       connect(selection);
     }}>
       <fieldset disabled={pending}>

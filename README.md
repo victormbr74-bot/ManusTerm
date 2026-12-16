@@ -8,6 +8,10 @@ Terminal desktop para sessões SSH2, Telnet e shells locais. Organize conexões 
 
 Na versão mais recente, escolha x64 para Windows de 64 bits ou x86 para Windows de 32 bits. Extraia o ZIP em uma pasta gravável e abra `ManusTerm.exe`. O aplicativo usa o WebView2 Runtime e salva os perfis e as preferências em `ManusTermData`, ao lado do executável. [Versões para baixar](https://github.com/victormbr74-bot/ManusTerm/releases) · [Guia de instalação](docs/INSTALLATION.md)
 
+## Baixar para macOS
+
+Escolha ARM64 para Apple Silicon ou x64 para Mac Intel. A versão em DMG usa a pasta de dados do macOS. O ZIP portátil traz o aplicativo pronto para extrair e abrir em uma pasta gravável, com perfis e preferências em `ManusTermData` ao lado do aplicativo. [Versões para baixar](https://github.com/victormbr74-bot/ManusTerm/releases) · [Guia de instalação](docs/INSTALLATION.md)
+
 ## Passo a passo
 
 Os exemplos das telas usam uma sessão de laboratório com dados fictícios.

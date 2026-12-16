@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm';
 import type { Endpoint, Protocol } from './services/desktop';
+import { storedPreference } from './preference-storage';
 
 export type Theme = 'dark' | 'light' | 'system';
 export type Palette = 'automatic' | 'classic' | 'floral' | 'green';
@@ -32,7 +33,7 @@ const palettes: Record<Exclude<Palette, 'automatic'>, ITheme> = {
 };
 
 export function readPreference(key: string): unknown {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return undefined; }
+  try { return JSON.parse(storedPreference(key) ?? 'null'); } catch { return undefined; }
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

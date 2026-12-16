@@ -3,6 +3,8 @@ fn main() {
         println!("cargo:rerun-if-changed=../dist");
     }
     const COMMANDS: &[&str] = &[
+        "portable_preferences_read",
+        "portable_preferences_write",
         "comparison_open",
         "comparison_read",
         "ssh_algorithms",

@@ -121,6 +121,29 @@ jobs:
           test "${#dmgs[@]}" -eq 1 && test -f "${dmgs[0]}"
           cp "${dmgs[0]}" "artifacts/ManusTerm-$arch.dmg"
           ditto -c -k --keepParent "$app" "artifacts/ManusTerm-$arch.app.zip"
+          portable="$RUNNER_TEMP/manusterm-portable-$arch/ManusTerm-Portatil"
+          mkdir -p "$portable"
+          ditto "$app" "$portable/ManusTerm.app"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.manusterm.desktop.portable" "$portable/ManusTerm.app/Contents/Info.plist"
+          touch "$portable/ManusTerm.app/Contents/Resources/ManusTerm.portable"
+          codesign --force --sign - "$portable/ManusTerm.app"
+          codesign --verify --deep --strict "$portable/ManusTerm.app"
+          cp LICENSE "$portable/LICENSE.txt"
+          cp src-tauri/vendor/portable-pty/LICENSE.md "$portable/LICENSE-portable-pty.txt"
+          cp dist/LICENSES-frontend.md dist/NOTICE-pcre2.txt "$portable/"
+          cat > "$portable/LEIA-ME.txt" <<'EOF'
+          ManusTerm Portátil para macOS
+
+          Extraia a pasta inteira para um local gravável e abra ManusTerm.app.
+          Após iniciar, perfis, fingerprints e preferências ficam em ManusTermData,
+          ao lado do aplicativo. Feche o ManusTerm antes de mover essa pasta.
+          Caminhos de scripts e chaves que apontem para outros arquivos precisam
+          continuar acessíveis no computador de destino.
+
+          Este pacote usa assinatura ad hoc. Consulte o guia do ManusTerm
+          para mais informações sobre distribuição e notarização no macOS.
+          EOF
+          ditto -c -k --keepParent "$portable" "artifacts/ManusTerm-Portatil-macOS-$arch.zip"
       - name: SBOM and SHA-256
         shell: bash
         run: |

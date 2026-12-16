@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { version } from '../package.json';
+import { portablePreferenceError, storedPreference, storePreference } from './preference-storage';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Clipboard, Columns2, Copy, CopyPlus, Download, FileCode, Folder, FolderPlus, FolderTree, Highlighter, Maximize2, Minimize2, Minus, Pencil, Plus, Search, Server, Settings, SquareSplitHorizontal, SquareSplitVertical, Terminal as TerminalIcon, TextCursorInput, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
 import { Confirm, ConnectionDialog, Modal, SshDialog } from './components/Dialogs';
 import { SettingsDialog, ToolbarItemDialog, type SettingsSection } from './components/SettingsDialog';
@@ -87,12 +89,12 @@ const mac = /macintosh|mac os/i.test(navigator.userAgent) && !windows;
 const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
 
 function initialTheme(): Theme {
-  const saved = localStorage.getItem('manusterm.theme');
+  const saved = storedPreference('manusterm.theme');
   return supportedThemes.includes(saved ?? '') ? saved as Theme : 'dark';
 }
 
 export default function App() {
-  const [language, setLanguage] = useState<Language>(() => localStorage.getItem('manusterm.language') === 'en' ? 'en' : 'pt-BR');
+  const [language, setLanguage] = useState<Language>(() => storedPreference('manusterm.language') === 'en' ? 'en' : 'pt-BR');
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [colors, setColors] = useState(readTerminalColors);
   const [keyboardSettings, setKeyboardSettings] = useState(readTerminalKeyboard);
@@ -166,26 +168,30 @@ export default function App() {
     systemTheme.addEventListener('change', changed);
     return () => systemTheme.removeEventListener('change', changed);
   }, []);
-  useEffect(() => { localStorage.setItem('manusterm.theme', theme); }, [theme]);
-  useEffect(() => { localStorage.setItem('manusterm.windowMode', JSON.stringify(windowMode)); }, [windowMode]);
+  useEffect(() => {
+    const failed = () => setNotice({ text: errorMessage('portablePreferences', language), error: true });
+    window.addEventListener(portablePreferenceError, failed);
+    return () => window.removeEventListener(portablePreferenceError, failed);
+  }, [language]);
+  useEffect(() => { storePreference('manusterm.theme', theme); }, [theme]);
+  useEffect(() => { storePreference('manusterm.windowMode', JSON.stringify(windowMode)); }, [windowMode]);
   useEffect(() => {
     if (active !== undefined && windowMode !== 'tabs') {
       terminalArea.current?.querySelector('[data-pane-id="' + active + '"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }, [active, windowMode, maximized]);
-  useEffect(() => { localStorage.setItem('manusterm.terminalColors', JSON.stringify(colors)); }, [colors]);
-  useEffect(() => { localStorage.setItem('manusterm.terminalKeyboard', JSON.stringify(keyboardSettings)); }, [keyboardSettings]);
+  useEffect(() => { storePreference('manusterm.terminalColors', JSON.stringify(colors)); }, [colors]);
+  useEffect(() => { storePreference('manusterm.terminalKeyboard', JSON.stringify(keyboardSettings)); }, [keyboardSettings]);
   useEffect(() => {
-    if (keyMap) localStorage.setItem(keyMapPreference, JSON.stringify(keyMap));
-    else localStorage.removeItem(keyMapPreference);
+    storePreference(keyMapPreference, keyMap ? JSON.stringify(keyMap) : null);
   }, [keyMap]);
-  useEffect(() => { localStorage.setItem(libraryPreference, JSON.stringify(library)); }, [library]);
-  useEffect(() => { localStorage.setItem('manusterm.serverSettings', JSON.stringify(serverSettings)); }, [serverSettings]);
-  useEffect(() => { localStorage.setItem('manusterm.highlights', JSON.stringify(highlights)); }, [highlights]);
-  useEffect(() => { localStorage.setItem('manusterm.buttons', JSON.stringify(buttons)); }, [buttons]);
-  useEffect(() => { localStorage.setItem('manusterm.buttonGroups', JSON.stringify(groups)); }, [groups]);
-  useEffect(() => { localStorage.setItem('manusterm.buttonGroup', JSON.stringify(group)); }, [group]);
-  useEffect(() => { localStorage.setItem('manusterm.language', language); document.documentElement.lang = language; }, [language]);
+  useEffect(() => { storePreference(libraryPreference, JSON.stringify(library)); }, [library]);
+  useEffect(() => { storePreference('manusterm.serverSettings', JSON.stringify(serverSettings)); }, [serverSettings]);
+  useEffect(() => { storePreference('manusterm.highlights', JSON.stringify(highlights)); }, [highlights]);
+  useEffect(() => { storePreference('manusterm.buttons', JSON.stringify(buttons)); }, [buttons]);
+  useEffect(() => { storePreference('manusterm.buttonGroups', JSON.stringify(groups)); }, [groups]);
+  useEffect(() => { storePreference('manusterm.buttonGroup', JSON.stringify(group)); }, [group]);
+  useEffect(() => { storePreference('manusterm.language', language); document.documentElement.lang = language; }, [language]);
   useEffect(() => {
     if (!native()) return;
     let alive = true;
@@ -992,7 +998,7 @@ export default function App() {
         <div>{activeScript && <span>{m.scriptRunning}</span>}{active !== undefined && logging.includes(active) && <span>{w.logActive}</span>}
           {activeTab && !activeTab.ended && !activeTab.connecting && !activeTab.prompt && keepAliveFor(activeTab) && <span>{m.keepAliveActive}</span>}
           {activeTab && <span>{activeTab.protocol === 'local' ? m.local : activeTab.protocol.toUpperCase()}
-          {activeTab.protocol === 'ssh' && ` · ${activeTab.profile?.terminal?.term ?? defaultSshTerminal.term}`} · UTF-8</span>}<span>ManusTerm 0.1.0</span></div>
+          {activeTab.protocol === 'ssh' && ` · ${activeTab.profile?.terminal?.term ?? defaultSshTerminal.term}`} · UTF-8</span>}<span>ManusTerm {version}</span></div>
       </div>
     </footer>
 

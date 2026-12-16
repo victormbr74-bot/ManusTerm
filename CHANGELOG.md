@@ -1,5 +1,13 @@
 # Histórico
 
+## 0.1.1
+
+- Visual minimalista, com guias arredondadas e diálogo de autenticação simplificado.
+- Compatibilidade SSH automática para servidores cujo fingerprint já foi verificado.
+- Importação de mapas de teclado `.key`, biblioteca de scripts e comandos e menu de edição na barra de botões.
+- Console serial, SFTP, logs de sessão e comparação por prompt com texto colado ou arquivos salvos.
+- Instaladores macOS e ZIPs portáteis para Apple Silicon e Mac Intel, com perfis e preferências na pasta portátil.
+
 ## 0.1.0 · checkpoint de desenvolvimento
 
 - Workspace Tauri com terminal xterm.js, temas e idiomas pt-BR/en.

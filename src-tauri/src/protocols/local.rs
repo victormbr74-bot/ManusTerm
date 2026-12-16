@@ -45,10 +45,10 @@ pub fn python_executable() -> AppResult<(PathBuf, bool)> {
         if let Some(path) = launcher {
             return Ok((path, true));
         }
-        return path_executable("python3.exe")
+        path_executable("python3.exe")
             .or_else(|| path_executable("python.exe"))
             .map(|path| (path, false))
-            .ok_or_else(|| "pythonMissing".into());
+            .ok_or_else(|| "pythonMissing".into())
     }
     #[cfg(not(windows))]
     path_executable("python3")

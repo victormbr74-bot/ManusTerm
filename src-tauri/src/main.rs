@@ -3,6 +3,7 @@
 mod comparison;
 mod database;
 mod domain;
+mod portable_preferences;
 mod protocols;
 mod session;
 mod session_log;
@@ -274,9 +275,59 @@ fn open_portable_workspace(app: &tauri::App) -> Result<(), Box<dyn std::error::E
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn macos_portable_data_path() -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let contents = executable.parent()?.parent()?;
+    if !contents.join("Resources/ManusTerm.portable").is_file() {
+        return None;
+    }
+    Some(contents.parent()?.parent()?.join("ManusTermData"))
+}
+
+#[cfg(target_os = "macos")]
+fn open_macos_workspace(
+    app: &tauri::App,
+    portable: Option<&std::path::Path>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = if let Some(data) = portable {
+        data.to_path_buf()
+    } else {
+        app.path().app_data_dir()?
+    };
+    #[cfg(debug_assertions)]
+    let path = if portable.is_none() {
+        std::env::var_os("MANUSTERM_SMOKE_DATA_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or(path)
+    } else {
+        path
+    };
+    open_database(app, &path)?;
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or_else(|| std::io::Error::other("Configuração da janela principal indisponível"))?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, config)?;
+    if portable.is_some() {
+        app.manage(portable_preferences::PortablePreferences::open(
+            path.join("preferences.json"),
+        )?);
+        builder = builder
+            .incognito(true)
+            .initialization_script("window.__MANUSTERM_PORTABLE_PREFS__ = true");
+    }
+    builder.build()?;
+    Ok(())
+}
+
 fn main() {
     let context = tauri::generate_context!();
-    #[cfg(all(windows, feature = "portable"))]
+    #[cfg(any(all(windows, feature = "portable"), target_os = "macos"))]
     let context = {
         let mut context = context;
         for window in &mut context.config_mut().app.windows {
@@ -327,7 +378,19 @@ fn main() {
                     .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                     .show(move |_| handle.exit(1));
             }
-            #[cfg(not(all(windows, feature = "portable")))]
+            #[cfg(target_os = "macos")]
+            {
+                let portable = macos_portable_data_path();
+                if let Err(error) = open_macos_workspace(app, portable.as_deref()) {
+                    let handle = app.handle().clone();
+                    app.dialog()
+                        .message(format!("Falha ao abrir o ManusTerm. Para a edição portátil, extraia o ZIP para uma pasta gravável.\n\n{error}"))
+                        .title("ManusTerm")
+                        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+                        .show(move |_| handle.exit(1));
+                }
+            }
+            #[cfg(not(any(all(windows, feature = "portable"), target_os = "macos")))]
             {
                 let path = app.path().app_data_dir()?;
                 #[cfg(debug_assertions)]
@@ -340,6 +403,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            portable_preferences::portable_preferences_read,
+            portable_preferences::portable_preferences_write,
             comparison::comparison_open,
             comparison::comparison_read,
             terminal_start,

@@ -6,6 +6,8 @@ use std::{
     },
 };
 
+#[cfg(target_os = "macos")]
+use tauri::Manager;
 use tauri::{AppHandle, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Response};
 
 use crate::domain::AppResult;
@@ -60,6 +62,11 @@ pub async fn comparison_open(
         crate::portable_data_path()
             .map_err(|_| "comparisonUnavailable")?
             .join("webview"),
+    );
+    #[cfg(target_os = "macos")]
+    let builder = builder.incognito(
+        app.try_state::<crate::portable_preferences::PortablePreferences>()
+            .is_some(),
     );
 
     comparisons
