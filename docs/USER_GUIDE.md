@@ -9,11 +9,22 @@
 - Para salvar metadados, use **Novo perfil** e indique a pasta como `Laboratório/Switches`. Um clique no perfil SSH abre a aba com o host, a porta e o usuário do perfil. Ações de editar e excluir ficam junto ao item. A senha e o OTP são enviados apenas na resposta ao servidor e ficam fora do perfil e do histórico do terminal.
 - Em **Editar perfil → Emulação**, selecione **Xterm · ANSI de 256 cores** para anunciar `xterm-256color`. Também é possível anunciar `xterm` ou `vt100` para compatibilidade com o servidor. Os três perfis usam o renderizador xterm.js. Defina linhas, colunas e tamanho do histórico. Novos perfis SSH começam em 24 linhas por 80 colunas e têm 500 linhas de histórico. A sessão acompanha o tamanho da aba após conectar. [Sequências suportadas pelo xterm.js](https://xtermjs.org/docs/api/vtfeatures/)
 - **Algoritmos SSH2** mostra a política padrão do cliente, incluindo AES-CTR de 128, 192 e 256 bits, AES-GCM de 128 e 256 bits, integridade HMAC-SHA-256 e HMAC-SHA-512 com as variantes EtM, além de Ed25519, ECDSA e RSA com SHA-256 ou SHA-512 para chaves do servidor. A compressão fica desativada. [Especificações SSH do OpenSSH](https://www.openssh.org/specs.html)
-- Se o servidor oferecer RSA com SHA-1 ou HMAC-SHA1 diante de uma incompatibilidade, o ManusTerm exibe **Compatibilidade SSH**. **Permitir nesta conexão** tenta novamente com esses algoritmos como alternativas para o mesmo servidor. O cliente continua verificando o fingerprint SHA-256 antes de enviar credenciais. [Compatibilidade com servidores SSH legados](https://www.openssh.org/legacy.html)
+- O ManusTerm tenta negociar com os algoritmos modernos primeiro. Se o servidor exigir RSA com SHA-1 ou HMAC-SHA1, o primeiro acesso informa isso na confirmação do fingerprint. Com o fingerprint já salvo e correspondente à chave recebida, o ManusTerm segue para a autenticação solicitada pelo servidor. [Compatibilidade com servidores SSH legados](https://www.openssh.org/legacy.html)
 - Selecione outra aba ou use **Dividir em colunas** ou **Dividir em linhas**. O app mostra um segundo terminal existente quando possível e abre o shell padrão quando necessário.
 - Em uma sessão SSH conectada, clique com o botão direito na guia ou abra o menu **Terminal** e selecione **Clonar sessão em nova guia**. O servidor abre um shell independente na mesma conexão autenticada. Cada guia pode ser fechada separadamente. O servidor precisa permitir mais de um canal na mesma conexão. [Protocolo de conexão SSH](https://www.rfc-editor.org/rfc/rfc4254.html)
 
 ## Ferramentas
+
+### Mapas de teclado, biblioteca e sessões
+
+- Em **Terminal → Teclado do terminal**, selecione o arquivo **.key** e confira a contagem de mapeamentos antes de ativar. O mapa é aplicado às guias do terminal e pode ser desativado na mesma tela. A importação aceita strings, funções de teclado VT, rolagem e navegação entre guias compatíveis. Funções exclusivas de outro programa aparecem na contagem de itens ignorados.
+- Em **Scripts → Biblioteca de scripts e comandos**, adicione um item com nome, ação e conteúdo. Escolha **Enviar string**, **Inserir texto literal**, **Executar Python** ou **Executar VBScript**. A biblioteca mostra o nome da guia ativa para os comandos que usam o terminal.
+- Em **Terminal → Console serial**, selecione ou digite a porta e ajuste velocidade, bits, paridade e controle de fluxo conforme o equipamento.
+- Em uma sessão SSH autenticada, abra **Arquivo → Transferência SFTP**. Navegue pela pasta remota e escolha **Enviar arquivo** ou **Baixar**. A transferência usa um canal da conexão SSH da guia selecionada. Escolha nomes livres no destino.
+- Em **Arquivo → Iniciar log da sessão**, escolha o arquivo .log ou .txt. O ManusTerm grava a saída exibida a partir desse ponto até **Parar log da sessão** ou até encerrar a guia. O texto recebido pode conter dados mostrados pelo equipamento.
+- Em **Editar → Comparar texto**, o ManusTerm abre a janela de comparação com a saída da guia. Se houver só uma guia, cole o segundo texto ou use **Abrir arquivo de texto**. Quando a comparação abrir com duas guias, **Texto ou arquivo** permite usar um arquivo salvo, inclusive um log, no lado direito.
+
+### Aparência e atalhos
 
 Os menus **Arquivo**, **Editar**, **Exibir** e **Terminal** dão acesso às ações principais. A barra lateral abre o painel de sessões, um terminal local ou as configurações. Os botões de busca, copiar, colar, dividir e exportar ficam no rodapé.
 

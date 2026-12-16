@@ -6,7 +6,7 @@ import { hostPromptPattern } from '../terminal-prompt';
 
 export type StyledRange = { start: number; end: number; style: CSSProperties };
 export type TextLine = { text: string; styles: StyledRange[] };
-export type TerminalSnapshot = { lines: TextLine[]; truncated: boolean; scope: 'prompt' | 'history' };
+export type TerminalSnapshot = { lines: TextLine[]; truncated: boolean; scope: 'prompt' | 'history' | 'text' };
 export type Comparison = {
   language: Language;
   light: boolean;
@@ -14,7 +14,7 @@ export type Comparison = {
   background: string;
   highlights: HighlightRule[];
   left: TerminalSnapshot & { title: string };
-  right: TerminalSnapshot & { title: string };
+  right?: TerminalSnapshot & { title: string };
 };
 
 const paletteKeys = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
@@ -27,6 +27,16 @@ const fallbackLines = 700;
 const maxRows = 12_000;
 const maxChars = 500_000;
 const maxStyles = 40_000;
+
+export const comparisonTextLimit = maxChars;
+
+export function captureText(text: string): TerminalSnapshot {
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const lines = normalized.slice(0, maxChars).split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  return { lines: lines.slice(0, maxRows).map(value => ({ text: value, styles: [] })),
+    scope: 'text', truncated: normalized.length > maxChars || lines.length > maxRows };
+}
 
 function hexColor(value: number) {
   return '#' + value.toString(16).padStart(6, '0');

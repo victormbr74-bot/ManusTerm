@@ -30,6 +30,34 @@ pub struct Connection {
     term: TerminalType,
 }
 
+impl Connection {
+    pub async fn sftp(&self) -> AppResult<russh_sftp::client::SftpSession> {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            let mut channel = self
+                .handle
+                .channel_open_session()
+                .await
+                .map_err(|_| "sftp")?;
+            channel
+                .request_subsystem(true, "sftp")
+                .await
+                .map_err(|_| "sftp")?;
+            loop {
+                match channel.wait().await {
+                    Some(ChannelMsg::Success) => break,
+                    Some(ChannelMsg::WindowAdjusted { .. }) => {}
+                    _ => return Err("sftp".into()),
+                }
+            }
+            russh_sftp::client::SftpSession::new(channel.into_stream())
+                .await
+                .map_err(|_| "sftp".into())
+        })
+        .await
+        .map_err(|_| "connectionTimeout")?
+    }
+}
+
 pub struct PtyRequest {
     pub term: TerminalType,
     pub dimensions: Dimensions,
@@ -37,6 +65,7 @@ pub struct PtyRequest {
 
 struct HostVerification {
     pin: Option<String>,
+    legacy: bool,
     decision: HostDecision,
     output: Weak<Output>,
     stop: tokio::sync::watch::Receiver<bool>,
@@ -65,7 +94,7 @@ impl client::Handler for HostVerification {
             };
             tokio::select! {
                 _ = self.stop.changed() => Err("sessionClosed"),
-                answer = output.request(Control::Trust { fingerprint: fingerprint.clone() }, 0) =>
+                answer = output.request(Control::Trust { fingerprint: fingerprint.clone(), legacy: self.legacy }, 0) =>
                     answer.map(|_| ()).map_err(|_| "sshPromptTimeout"),
             }
         };
@@ -247,6 +276,7 @@ async fn negotiate(
     let decision: HostDecision = Arc::new(Mutex::new(Ok(None)));
     let handler = HostVerification {
         pin: pin.map(str::to_owned),
+        legacy: legacy_sha1,
         decision: decision.clone(),
         output: Arc::downgrade(output),
         stop: stop.clone(),
@@ -293,10 +323,6 @@ async fn open(
         match negotiate(&endpoint, pin.as_deref(), output, stop, false).await {
             Ok(session) => session,
             Err(HandshakeError::LegacyOffered) => {
-                output
-                    .request(Control::LegacyCompatibility, 0)
-                    .await
-                    .map_err(|_| "sshPromptTimeout")?;
                 negotiate(&endpoint, pin.as_deref(), output, stop, true)
                     .await
                     .map_err(HandshakeError::code)?
@@ -848,7 +874,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_ssh_requires_approval_and_keeps_host_verification() {
+    async fn legacy_ssh_uses_one_trust_prompt_and_verifies_before_authentication() {
         tokio::time::timeout(Duration::from_secs(45), async {
             let database = Arc::new(Database::open(Path::new(":memory:")).unwrap());
             let sessions = Sessions::default();
@@ -917,18 +943,16 @@ mod tests {
             };
 
             let cancelled = connect(database.clone());
-            control(&sessions, cancelled, "legacyCompatibility").await;
+            let trust = control(&sessions, cancelled, "trust").await;
+            assert_eq!(trust["legacy"], true);
             sessions.close(cancelled);
             assert_eq!(sessions.read(cancelled).await.unwrap(), vec![1]);
             assert_eq!(database.fingerprint(&endpoint).unwrap(), None);
 
             let id = connect(database.clone());
-            let compatibility = control(&sessions, id, "legacyCompatibility").await;
-            sessions
-                .respond(id, round(&compatibility), Vec::new())
-                .unwrap();
             let trust = control(&sessions, id, "trust").await;
             assert_eq!(trust["fingerprint"], fingerprint);
+            assert_eq!(trust["legacy"], true);
             assert_eq!(attempts.load(Ordering::Relaxed), 0);
             sessions.respond(id, round(&trust), Vec::new()).unwrap();
             banner(&sessions, id).await;
@@ -940,15 +964,16 @@ mod tests {
             assert_eq!(database.fingerprint(&endpoint).unwrap(), Some(fingerprint));
             sessions.close(id);
 
+            let id = connect(database.clone());
+            banner(&sessions, id).await;
+            control(&sessions, id, "challenge").await;
+            sessions.close(id);
+
             let previously_pinned = Arc::new(Database::open(Path::new(":memory:")).unwrap());
             previously_pinned
                 .pin(&endpoint, "SHA256:different-host")
                 .unwrap();
             let id = connect(previously_pinned.clone());
-            let compatibility = control(&sessions, id, "legacyCompatibility").await;
-            sessions
-                .respond(id, round(&compatibility), Vec::new())
-                .unwrap();
             assert_eq!(sessions.read(id).await.unwrap(), b"\x02hostChanged");
             assert_eq!(attempts.load(Ordering::Relaxed), 1);
             assert_eq!(

@@ -207,8 +207,7 @@ export function SshDialog({ request, target, m, close, respond, formatError }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const trust = request.kind === 'trust';
-  const legacy = request.kind === 'legacyCompatibility';
-  const title = trust ? m.unknownHost : legacy ? m.legacySsh : m.sshAuthentication;
+  const title = trust ? m.unknownHost : m.sshAuthentication;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,8 +226,7 @@ export function SshDialog({ request, target, m, close, respond, formatError }: {
     <form className="connection-form" autoComplete="off" onSubmit={event => void submit(event)}>
       {trust ? <div className="callout"><Fingerprint size={20} /><div>
         <strong>{target}</strong><code>{request.fingerprint}</code><p>{m.trustHelp}</p>
-      </div></div> : legacy ? <div className="callout"><TriangleAlert size={20} /><div>
-        <strong>{target}</strong><p>{m.legacySshHelp}</p>
+        {request.legacy && <p className="ssh-legacy-note">{m.trustLegacyHelp}</p>}
       </div></div> : <fieldset disabled={pending}>
         <strong className="ssh-target">{target}</strong>
         {request.name && <p className="ssh-instructions">{request.name}</p>}
@@ -241,7 +239,7 @@ export function SshDialog({ request, target, m, close, respond, formatError }: {
       </fieldset>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" onClick={close}>{m.cancel}</button>
-        <button type="submit" className="primary" disabled={pending}>{trust ? m.trust : legacy ? m.allowLegacySsh : m.continueAuth}</button></div>
+        <button type="submit" className="primary" disabled={pending}>{trust ? m.trust : m.continueAuth}</button></div>
     </form>
   </Modal>;
 }

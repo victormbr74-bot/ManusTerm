@@ -54,9 +54,9 @@ pub struct Prompt {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Control {
-    LegacyCompatibility,
     Trust {
         fingerprint: String,
+        legacy: bool,
     },
     Challenge {
         password: bool,

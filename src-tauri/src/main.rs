@@ -5,14 +5,16 @@ mod database;
 mod domain;
 mod protocols;
 mod session;
+mod session_log;
 mod session_script;
+mod sftp;
 
 use std::{io::Write, path::PathBuf, sync::Arc};
 
 use comparison::Comparisons;
 use database::Database;
 use domain::{AppResult, Connect, Dimensions, Profile};
-use protocols::{local, ssh, telnet};
+use protocols::{local, serial, ssh, telnet};
 use session::{Input, Sessions, Start};
 use tauri::{Manager, State, ipc::Response};
 use tauri_plugin_dialog::DialogExt;
@@ -28,6 +30,7 @@ async fn terminal_start(
     let (live, transport) = sessions.prepare()?;
     match request {
         Connect::Local { shell } => local::start(shell, dimensions, transport).await?,
+        Connect::Serial { settings } => serial::start(settings, transport).await?,
         Connect::Ssh {
             endpoint,
             username,
@@ -57,8 +60,23 @@ async fn terminal_start(
 }
 
 #[tauri::command]
-async fn terminal_read(sessions: State<'_, Sessions>, id: u32) -> AppResult<Response> {
-    sessions.read(id).await.map(Response::new)
+async fn serial_ports() -> Vec<String> {
+    tokio::task::spawn_blocking(serial::ports)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn terminal_read(
+    sessions: State<'_, Sessions>,
+    logs: State<'_, session_log::SessionLogs>,
+    id: u32,
+) -> AppResult<Response> {
+    let packet = sessions.read(id).await?;
+    if matches!(packet.first(), Some(1 | 2)) {
+        logs.stop(id).await;
+    }
+    Ok(Response::new(packet))
 }
 
 #[tauri::command]
@@ -151,13 +169,16 @@ fn terminal_resize(
 }
 
 #[tauri::command]
-fn terminal_close(
+async fn terminal_close(
     sessions: State<'_, Sessions>,
     scripts: State<'_, session_script::SessionScripts>,
+    logs: State<'_, session_log::SessionLogs>,
     id: u32,
-) {
+) -> AppResult<()> {
     scripts.stop(id);
     sessions.close(id);
+    logs.stop(id).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -281,6 +302,7 @@ fn main() {
                 .build(),
         )
         .manage(Sessions::default())
+        .manage(session_log::SessionLogs::default())
         .manage(Comparisons::default())
         .manage(session_script::SessionScripts::default())
         .on_window_event(|window, event| {
@@ -321,6 +343,10 @@ fn main() {
             comparison::comparison_open,
             comparison::comparison_read,
             terminal_start,
+            serial_ports,
+            sftp::sftp_list,
+            sftp::sftp_upload,
+            sftp::sftp_download,
             terminal_script_pick,
             terminal_script_start,
             session_script::session_script_start,
@@ -330,6 +356,9 @@ fn main() {
             terminal_clone,
             ssh_algorithms,
             terminal_read,
+            session_log::terminal_log_start,
+            session_log::terminal_log_append,
+            session_log::terminal_log_stop,
             terminal_respond,
             terminal_write,
             terminal_telnet_erase,

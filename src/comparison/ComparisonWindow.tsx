@@ -4,7 +4,8 @@ import { highlightPatterns, resolveHighlights } from '../components/terminal-hig
 import { messages } from '../locales/messages';
 import { desktop } from '../services/desktop';
 import { compareLines, type DiffRow, type NumberedLine } from './diff';
-import type { Comparison, StyledRange } from './snapshot';
+import { captureText, comparisonTextLimit, type Comparison, type StyledRange } from './snapshot';
+import { workspaceMessages } from '../locales/workspace';
 import './comparison.css';
 
 type Patterns = ReturnType<typeof highlightPatterns>;
@@ -59,11 +60,13 @@ function DiffTable({ rows, patterns, left, right }: { rows: DiffRow[]; patterns:
   </table>;
 }
 
-function ComparisonResult({ value }: { value: Comparison }) {
+function ComparisonResult({ value, edit }: { value: Comparison & { right: NonNullable<Comparison['right']> }; edit: () => void }) {
   const m = messages[value.language];
+  const w = workspaceMessages[value.language];
   const usedHistory = value.left.scope === 'history' || value.right.scope === 'history';
   const promptTruncated = (value.left.scope === 'prompt' && value.left.truncated) ||
     (value.right.scope === 'prompt' && value.right.truncated);
+  const textTruncated = value.right.scope === 'text' && value.right.truncated;
   const { rows, simplified } = useMemo(() => compareLines(value.left.lines, value.right.lines), [value]);
   const patterns = useMemo(() => highlightPatterns(value.highlights), [value.highlights]);
   const { blocks, removed, added } = useMemo(() => {
@@ -100,6 +103,7 @@ function ComparisonResult({ value }: { value: Comparison }) {
     <header className="comparison-header">
       <h1><Columns2 size={18} />{m.compareText}</h1>
       <div className="comparison-controls">
+        <button onClick={edit}>{w.textOrFile}</button>
         {blocks.length > 0 ? <>
           <span className="diff-stat" data-mark="−" title={m.compareRemoved} aria-label={removed + ' ' + m.compareRemoved}>−{removed}</span>
           <span className="diff-stat" data-mark="+" title={m.compareAdded} aria-label={added + ' ' + m.compareAdded}>+{added}</span>
@@ -110,8 +114,9 @@ function ComparisonResult({ value }: { value: Comparison }) {
         </> : <span className="diff-position">{rows.length ? m.compareEqual : m.compareEmpty}</span>}
       </div>
     </header>
-    {(usedHistory || promptTruncated || simplified) && <p className="diff-info">
-      {[usedHistory && m.comparePromptFallback, promptTruncated && m.compareTruncated, simplified && m.compareSimplified].filter(Boolean).join(' ')}
+    {(usedHistory || promptTruncated || textTruncated || simplified) && <p className="diff-info">
+      {[usedHistory && m.comparePromptFallback, promptTruncated && m.compareTruncated, textTruncated && w.textTruncated,
+        simplified && m.compareSimplified].filter(Boolean).join(' ')}
     </p>}
     <div className="diff-scroll" ref={scroller} tabIndex={0} aria-label={m.compareText}>{table}</div>
   </main>;
@@ -120,9 +125,64 @@ function ComparisonResult({ value }: { value: Comparison }) {
 export default function ComparisonWindow() {
   const [value, setValue] = useState<Comparison>();
   const [error, setError] = useState(false);
+  const [editing, setEditing] = useState(false);
   const m = messages[navigator.language.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en'];
   useEffect(() => { void desktop.readComparison().then(setValue, () => setError(true)); }, []);
-  return value ? <ComparisonResult value={value} /> : <main className="app comparison">
+  if (value?.right && !editing) return <ComparisonResult value={{ ...value, right: value.right }} edit={() => setEditing(true)} />;
+  if (value) return <ComparisonInput value={value} cancel={value.right ? () => setEditing(false) : undefined}
+    compare={right => { setValue({ ...value, right }); setEditing(false); }} />;
+  return <main className="app comparison">
     <p className="diff-info" role={error ? 'alert' : 'status'}>{error ? m.compareUnavailable : m.connecting}</p>
+  </main>;
+}
+
+function ComparisonInput({ value, compare, cancel }: {
+  value: Comparison; compare: (right: NonNullable<Comparison['right']>) => void; cancel?: () => void;
+}) {
+  const m = messages[value.language];
+  const w = workspaceMessages[value.language];
+  const [draft, setDraft] = useState('');
+  const [fileError, setFileError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  async function load(file: File) {
+    setLoading(true);
+    setFileError(false);
+    try {
+      if (file.size > comparisonTextLimit * 4 + 4) throw new Error();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const decoder = bytes[0] === 0xff && bytes[1] === 0xfe ? new TextDecoder('utf-16le')
+        : bytes[0] === 0xfe && bytes[1] === 0xff ? new TextDecoder('utf-16be') : new TextDecoder('utf-8', { fatal: true });
+      let text: string;
+      try { text = decoder.decode(bytes); }
+      catch { text = new TextDecoder('windows-1252').decode(bytes); }
+      if (text.includes('\0')) throw new Error();
+      compare({ ...captureText(text), title: file.name });
+    } catch { setFileError(true); }
+    finally { setLoading(false); }
+  }
+  return <main className="app comparison" data-theme={value.light ? 'light' : 'dark'} style={{
+    '--terminal-background': value.background, '--terminal-foreground': value.foreground,
+  } as CSSProperties}>
+    <header className="comparison-header"><h1><Columns2 size={18} />{m.compareText}</h1></header>
+    <form className="comparison-input" onSubmit={event => {
+      event.preventDefault();
+      compare({ ...captureText(draft), title: w.pastedText });
+    }}>
+      <p>{m.compareFrom} · <strong>{value.left.title}</strong></p>
+      <label>{w.pasteForComparison}<textarea autoFocus value={draft} spellCheck={false}
+        maxLength={comparisonTextLimit} onChange={event => setDraft(event.target.value)} /></label>
+      <input ref={fileInput} hidden type="file" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        if (file) void load(file);
+        event.currentTarget.value = '';
+      }} />
+      {fileError && <p role="alert">{w.fileReadError}</p>}
+      <div className="comparison-controls">
+        <button type="button" disabled={loading} onClick={() => fileInput.current?.click()}>{w.openTextFile}</button>
+        <button className="primary" disabled={loading}>{m.compareText}</button>
+        {cancel && <button type="button" onClick={cancel}>{m.cancel}</button>}
+      </div>
+    </form>
   </main>;
 }

@@ -44,6 +44,189 @@ test('uses the side navigation, top menus and bottom shortcuts', async ({ page }
   await expect(navigation.getByRole('button', { name: 'Buscar no terminal' })).toBeDisabled();
 });
 
+test('edits toolbar buttons through the context menu and preserves live sessions', async ({ page }) => {
+  await page.addInitScript(() => {
+    let next = 0;
+    const ready = new Set<number>();
+    const encoder = new TextEncoder();
+    const calls: { command: string; id?: number; data?: string }[] = [];
+    Object.assign(window, { toolbarCalls: calls });
+    localStorage.setItem('manusterm.buttons', JSON.stringify([{
+      kind: 'text', id: 'test-button', label: 'Consultar', visible: true, action: 'send',
+      text: 'linha antiga', shortcut: 'F6', color: '#52abfa', group: 'general',
+    }]));
+    Object.defineProperty(window, 'isTauri', { value: true });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
+      invoke(command: string, { id, data }: { id?: number; data?: string } = {}) {
+        if (command === 'profiles_list') return Promise.resolve([]);
+        if (command === 'terminal_start') return Promise.resolve({ kind: 'opened', id: ++next });
+        if (command === 'terminal_read' && id !== undefined) {
+          if (ready.has(id)) return new Promise(() => {});
+          ready.add(id);
+          return Promise.resolve(new Uint8Array([0, ...encoder.encode('Histórico ' + id + '\r\n')]).buffer);
+        }
+        if (command === 'terminal_write' || command === 'terminal_close') calls.push({ command, id, data });
+        return Promise.resolve();
+      },
+    } });
+  });
+  await page.goto('/');
+  const toolbar = page.getByRole('navigation', { name: 'Atalhos do terminal' });
+  const menu = page.getByRole('group', { name: 'Ações do botão' });
+  const original = toolbar.getByRole('button', { name: 'Consultar' });
+  await expect(original).toBeDisabled();
+  await original.click({ button: 'right', force: true });
+  await expect(menu.getByRole('button', { name: 'Editar botão' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(original).toBeFocused();
+
+  await page.getByRole('button', { name: 'Abrir terminal' }).click();
+  await page.locator('.new-tab').click();
+  const rows = page.locator('.terminal-pane:visible .xterm-rows');
+  await expect(rows).toContainText('Histórico 2');
+  await original.click({ button: 'right' });
+  await menu.getByRole('button', { name: 'Editar botão' }).click();
+  const editor = page.getByRole('dialog', { name: 'Editar botão' });
+  await expect(editor.getByLabel('Nome do botão')).toHaveValue('Consultar');
+  await expect(editor.getByLabel('Ação do botão')).toHaveValue('send');
+  await expect(editor.getByLabel('String para enviar')).toHaveValue('linha antiga');
+  await expect(editor.getByLabel('Cor do ícone')).toHaveValue('#52abfa');
+  const shortcut = editor.getByRole('button', { name: 'Combinação de teclas' });
+  await expect(shortcut).toHaveText('F6');
+  await shortcut.click();
+  await shortcut.press('F6');
+  await editor.getByLabel('Nome do botão').fill('Consulta editada');
+  await editor.getByLabel('String para enviar').fill('linha nova');
+  await editor.getByRole('button', { name: 'Salvar' }).click();
+  await expect(rows).toContainText('Histórico 2');
+  await page.keyboard.press('F6');
+
+  const edited = toolbar.getByRole('button', { name: 'Consulta editada' });
+  await edited.click({ button: 'right' });
+  await menu.getByRole('button', { name: 'Adicionar botão' }).click();
+  const create = page.getByRole('dialog', { name: 'Adicionar botão' });
+  await expect(create.getByLabel('Nome do botão')).toBeEmpty();
+  await create.getByLabel('Nome do botão').fill('Novo comando');
+  await create.getByLabel('String para enviar').fill('texto do novo botão');
+  await create.getByRole('button', { name: 'Salvar' }).click();
+  await expect(toolbar.locator('.custom-command').first()).toHaveAccessibleName('Novo comando');
+
+  await edited.click({ button: 'right' });
+  await menu.getByRole('button', { name: 'Excluir botão' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Excluir botão' });
+  await confirm.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(edited).toBeVisible();
+  await edited.click({ button: 'right' });
+  await menu.getByRole('button', { name: 'Excluir botão' }).click();
+  await confirm.getByRole('button', { name: 'Excluir botão' }).click();
+  await expect(edited).toHaveCount(0);
+  await expect(page.locator('.tab')).toHaveCount(2);
+  await expect(rows).toContainText('Histórico 2');
+  await page.locator('.tab-main').first().click();
+  await expect(rows).toContainText('Histórico 1');
+  const writes = () => page.evaluate(() => (window as Window & { toolbarCalls: unknown[] }).toolbarCalls);
+  await expect.poll(writes).toEqual([{ command: 'terminal_write', id: 2, data: 'linha nova' }]);
+});
+
+test('uses a serial console, imported keys, a saved command, logs and a comparison file', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    const captured = { writes: [] as string[], logs: [] as string[], uart: null as unknown };
+    Object.assign(window, { workspaceFixture: captured });
+    const encoder = new TextEncoder();
+    let initial = true;
+    let emit: ((value: ArrayBuffer) => void) | undefined;
+    Object.defineProperty(window, 'isTauri', { value: true });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
+      invoke(command: string, args: { request?: unknown; data?: string; text?: string; snapshot?: string } = {}) {
+        switch (command) {
+          case 'profiles_list': return Promise.resolve([]);
+          case 'serial_ports': return Promise.resolve(['COM8']);
+          case 'terminal_start': captured.uart = args.request; return Promise.resolve({ kind: 'opened', id: 1 });
+          case 'terminal_read':
+            if (initial) {
+              initial = false;
+              return Promise.resolve(new Uint8Array([0, ...encoder.encode('switch>show\r\nUP\r\nswitch>')]).buffer);
+            }
+            return new Promise<ArrayBuffer>(resolve => { emit = resolve; });
+          case 'terminal_write':
+            captured.writes.push(args.data ?? '');
+            emit?.(new Uint8Array([0, ...encoder.encode('\r\n\x1b[32mRESULTADO\x1b[0m\r\n')]).buffer);
+            return Promise.resolve();
+          case 'terminal_log_start': return Promise.resolve(true);
+          case 'terminal_log_append': captured.logs.push(args.text ?? ''); return Promise.resolve();
+          case 'comparison_open': localStorage.setItem('comparisonFixture', args.snapshot ?? ''); return Promise.resolve();
+          case 'comparison_read': return Promise.resolve(encoder.encode(localStorage.getItem('comparisonFixture') ?? '').buffer);
+          default: return Promise.resolve();
+        }
+      },
+    } });
+  });
+  await page.goto('/');
+  const menu = page.getByRole('navigation', { name: 'Menu principal' });
+  const select = async (category: string, item: string) => {
+    await menu.getByRole('button', { name: category, exact: true }).click();
+    await menu.getByRole('button', { name: item, exact: true }).click();
+  };
+  await select('Terminal', 'Console serial');
+  const serial = page.getByRole('dialog', { name: 'Console serial' });
+  await expect(serial.locator('datalist option')).toHaveAttribute('value', 'COM8');
+  await serial.getByLabel('Porta serial').fill('COM8');
+  await serial.getByLabel('Velocidade (baud)').fill('115200');
+  await serial.getByLabel('Paridade').selectOption('even');
+  await serial.getByRole('button', { name: 'Conectar', exact: true }).click();
+  const rows = page.locator('.xterm-rows');
+  await expect(rows).toContainText('switch>');
+  const fixture = () => page.evaluate(() => (window as Window & { workspaceFixture: {
+    uart: unknown; writes: string[]; logs: string[];
+  } }).workspaceFixture);
+  expect((await fixture()).uart).toMatchObject({ protocol: 'serial', settings: { port: 'COM8', baud: 115200, parity: 'even' } });
+
+  await select('Terminal', 'Teclado do terminal');
+  const settings = page.getByRole('dialog', { name: 'Configurações' });
+  await settings.getByLabel('Importar mapa .key').setInputFiles({
+    name: 'fixture.key', mimeType: 'text/plain', buffer: Buffer.from('Version = 1\r\nN VK_F6 "teste\\r"\r\n'),
+  });
+  await expect(settings.getByText(/1 mapeamentos compatíveis/)).toBeVisible();
+  await settings.getByRole('button', { name: 'Ativar mapa' }).click();
+  await settings.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await page.locator('.xterm-helper-textarea').focus();
+  await page.keyboard.press('F6');
+  await expect.poll(async () => (await fixture()).writes).toContain('teste\r');
+
+  await select('Arquivo', 'Iniciar log da sessão');
+  await page.getByRole('dialog', { name: 'Iniciar log da sessão' })
+    .getByRole('button', { name: 'Iniciar log da sessão' }).click();
+  await expect(page.getByText('Log ativo')).toBeVisible();
+  await select('Scripts', 'Biblioteca de scripts e comandos');
+  const library = page.getByRole('dialog', { name: 'Biblioteca de scripts e comandos' });
+  await library.getByRole('button', { name: 'Novo item' }).click();
+  await library.getByLabel('Nome', { exact: true }).fill('Consultar estado');
+  await library.getByLabel('String para enviar').fill('status\\r');
+  await library.getByRole('button', { name: 'Salvar' }).click();
+  await library.getByRole('button', { name: 'Executar' }).click();
+  await expect.poll(async () => (await fixture()).writes).toContain('status\r');
+  await expect.poll(async () => (await fixture()).logs.join('')).toBe('\r\nRESULTADO\r\n');
+  await select('Arquivo', 'Parar log da sessão');
+  await expect(page.getByText('Log ativo')).toHaveCount(0);
+
+  await select('Editar', 'Comparar texto');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('comparisonFixture') ?? '{}').left?.title)).toBe('COM8');
+  const comparison = await context.newPage();
+  await comparison.goto('/?comparison');
+  await comparison.getByLabel('Cole o texto para comparar').fill('DOWN');
+  await comparison.getByRole('button', { name: 'Comparar texto', exact: true }).click();
+  await expect(comparison.getByRole('columnheader', { name: 'Texto colado' })).toBeVisible();
+  await expect(comparison.locator('.diff-table')).toContainText('DOWN');
+  await comparison.getByRole('button', { name: 'Texto ou arquivo' }).click();
+  await comparison.locator('input[type=file]').setInputFiles({
+    name: 'equipamento.log', mimeType: 'text/plain', buffer: Buffer.from('Porta alterada\r\n'),
+  });
+  await expect(comparison.getByRole('columnheader', { name: 'equipamento.log' })).toBeVisible();
+  await expect(comparison.locator('.diff-table')).toContainText('Porta alterada');
+  await expect(rows).toContainText('RESULTADO');
+});
+
 test('arranges and restores open sessions through the Window menu', async ({ page }) => {
   await page.addInitScript(() => {
     let next = 0;
@@ -559,8 +742,12 @@ test('opens a saved SSH tab before prompting for server credentials', async ({ p
     Object.defineProperty(window, 'isTauri', { value: true });
     Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
       invoke(command: string, args: { request?: { auth?: { method: string }; term?: string }; dimensions?: { cols: number; rows: number };
-        round?: number; answers?: string[]; data?: string }) {
+        round?: number; answers?: string[]; data?: string; path?: string; id?: number }) {
         if (command === 'profiles_list') return Promise.resolve([profile]);
+        if (command === 'sftp_list' && args.id === 1) return Promise.resolve(args.path === '.'
+          ? { path: '/home/fixture', entries: [{ name: 'configs', directory: true, file: false }], limited: false }
+          : { path: '/home/fixture/configs', entries: [{ name: 'state.txt', directory: false, file: true, size: 12 }], limited: false });
+        if (command === 'sftp_download') return Promise.resolve(args.id === 1 && args.path === '/home/fixture/configs/state.txt');
         if (command === 'ssh_algorithms') return Promise.resolve({
           ciphers: ['aes128-gcm@openssh.com'], macs: ['hmac-sha2-256-etm@openssh.com'], hostKeys: ['rsa-sha2-512'],
           keyExchange: ['curve25519-sha256'], compression: ['none'],
@@ -570,7 +757,7 @@ test('opens a saved SSH tab before prompting for server credentials', async ({ p
           if (args.request.term !== 'vt100' || args.dimensions?.cols !== 132 || args.dimensions.rows !== 30) {
             return Promise.reject('invalidDimensions');
           }
-          push(control({ kind: 'trust', round: 1, fingerprint: 'SHA256:fixture' }));
+          push(control({ kind: 'trust', round: 1, fingerprint: 'SHA256:fixture', legacy: true }));
           return Promise.resolve({ kind: 'opened', id: 1 });
         }
         if (command === 'terminal_read') {
@@ -620,6 +807,8 @@ test('opens a saved SSH tab before prompting for server credentials', async ({ p
   await page.getByRole('button', { name: 'Gateway de teste 127.0.0.1' }).click();
   const trust = page.getByRole('dialog', { name: 'Verificar identidade do servidor' });
   await expect(trust).toBeVisible();
+  await expect(trust).toContainText('HMAC-SHA1');
+  await expect(trust.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.locator('.terminal-pane')).toBeVisible();
   await trust.getByRole('button', { name: 'Confio neste fingerprint' }).click();
 
@@ -637,6 +826,16 @@ test('opens a saved SSH tab before prompting for server credentials', async ({ p
   await expect(rows).toContainText('shell do teste>');
   await expect(page.getByText('SSH · vt100 · UTF-8')).toBeVisible();
   await expect(rows).not.toContainText('password-fixture');
+  const menu = page.getByRole('navigation', { name: 'Menu principal' });
+  await menu.getByRole('button', { name: 'Arquivo', exact: true }).click();
+  await menu.getByRole('button', { name: 'Transferência SFTP' }).click();
+  const transfer = page.getByRole('dialog', { name: 'Transferência SFTP' });
+  await transfer.getByRole('button', { name: 'configs', exact: true }).click();
+  await expect(transfer.getByLabel('Pasta remota')).toHaveValue('/home/fixture/configs');
+  await transfer.getByRole('button', { name: 'Baixar', exact: true }).click();
+  await expect(transfer.getByRole('status')).toHaveText('Arquivo baixado.');
+  await transfer.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await expect(rows).toContainText('shell do teste>');
 
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Configurações' });

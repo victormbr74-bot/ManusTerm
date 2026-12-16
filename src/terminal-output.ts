@@ -27,12 +27,13 @@ export class TerminalOutput {
         this.#state = char === '\\' ? 'text' : 'osc';
       } else this.#state = 'text';
     }
-    if (!text) return;
+    if (!text) return '';
     this.#text += text;
     const extra = Math.max(0, this.#text.length - 1024 * 1024);
     this.#base += extra;
     this.#text = this.#text.slice(extra);
     for (const listener of this.#listeners) listener();
+    return text;
   }
 
   wait(from: number, prompts: (string | RegExp)[], timeout: number, signal: AbortSignal): Promise<OutputMatch> {

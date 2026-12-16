@@ -17,11 +17,13 @@ tauri-build = { version = "2", features = [] }
 portable-pty = { version = "0.9", path = "vendor/portable-pty" }
 rusqlite = { version = "0.43", features = ["bundled"] }
 russh = { version = "0.66.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "hash-sha1", "kex-dh", "kex-ecdh", "key-ecdsa", "key-encryption", "key-rsa"] }
+russh-sftp = "4.0.0"
+serial2 = "0.2.39"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 zeroize = "1"
 tempfile = "3"
 

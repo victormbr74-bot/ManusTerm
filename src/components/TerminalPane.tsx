@@ -8,9 +8,10 @@ import { desktop, type TerminalControl, type TerminalSettings } from '../service
 import type { Messages } from '../locales/messages';
 import type { HighlightRule, KeepAlive, ServerBackspace, TerminalKeyboard } from '../preferences';
 import { highlightTerminal } from './terminal-highlights';
-import type { SendStep } from '../send-string';
+import { parseSendString, type SendStep } from '../send-string';
 import { captureTerminal, type TerminalSnapshot } from '../comparison/snapshot';
 import { TerminalOutput } from '../terminal-output';
+import { mappedKey, type KeyMap, type MappedAction } from '../keymap';
 
 type TerminalInput = SendStep | { kind: 'telnetErase' };
 
@@ -59,13 +60,33 @@ const searchDecorations: ISearchOptions['decorations'] = {
   activeMatchBorder: '#e8b94e', activeMatchColorOverviewRuler: '#e8b94e',
 };
 
-export function TerminalPane({ id, title, visible, focused, appearance, highlights, keyboard, serverBackspace, telnet, deferInitialResize, ssh, terminalSettings, m, keepAlive, scriptRunning, setActions, onActivate, onEnd, onControl, onError, onPaste }: {
+function vtSequence(model: Terminal, name: string) {
+  const application = model.modes.applicationKeypadMode;
+  const cursor: Record<string, string> = { UP: 'A', DOWN: 'B', RIGHT: 'C', LEFT: 'D' };
+  const direction = cursor[name.slice('VT_CURSOR_'.length)];
+  if (name.startsWith('VT_CURSOR_') && direction) return (model.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + direction;
+  if (name.startsWith('VT_KEYPAD_')) {
+    const key = name.slice('VT_KEYPAD_'.length);
+    if (/^\d$/.test(key)) return application ? '\x1bO' + String.fromCharCode(112 + Number(key)) : key;
+    const punctuation: Record<string, [string, string]> = { ENTER: ['\r', 'M'], PERIOD: ['.', 'n'], COMMA: [',', 'l'], MINUS: ['-', 'm'] };
+    const alternatives = punctuation[key];
+    if (alternatives) return application ? '\x1bO' + alternatives[1] : alternatives[0];
+  }
+  if (/^VT_PF[1-4]$/.test(name)) return '\x1bO' + String.fromCharCode(79 + Number(name.at(-1)));
+  if (/^VT_F(?:1[3-9]|20)$/.test(name)) return '\x1b[' + [25, 26, 28, 29, 31, 32, 33, 34][Number(name.slice(4)) - 13] + '~';
+}
+
+export function TerminalPane({ id, title, visible, focused, appearance, highlights, keyboard, serverBackspace, telnet, deferInitialResize, ssh, terminalSettings, m, keepAlive, scriptRunning, setActions, onActivate, onEnd, onControl, onError, onPaste, keyMap, onMappedAction, logging, onLogError }: {
   id: number; title: string; visible: boolean; focused: boolean; appearance: ITheme; highlights: HighlightRule[];
   keyboard: TerminalKeyboard; serverBackspace?: ServerBackspace; telnet: boolean;
   deferInitialResize: boolean; ssh: boolean; m: Messages;
   terminalSettings?: TerminalSettings;
   keepAlive?: KeepAlive;
   scriptRunning?: boolean;
+  keyMap?: KeyMap;
+  logging?: boolean;
+  onMappedAction: (action: Extract<MappedAction, { kind: 'function' | 'script' }>) => void;
+  onLogError: (id: number) => void;
   setActions: (id: number, actions?: TerminalActions) => void;
   onActivate: () => void; onEnd: (id: number, error?: string) => void;
   onControl: (id: number, control: TerminalControl) => void;
@@ -77,10 +98,12 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
   const clearHighlights = useRef<() => void>(undefined);
   const searchAddon = useRef<SearchAddon | null>(null);
   const pulse = useRef<(config: KeepAlive) => void>(undefined);
-  const keySettings = useRef({ keyboard, serverBackspace, telnet });
-  keySettings.current = { keyboard, serverBackspace, telnet };
-  const callbacks = useRef({ setActions, onEnd, onControl, onError, onPaste });
-  callbacks.current = { setActions, onEnd, onControl, onError, onPaste };
+  const keySettings = useRef({ keyboard, serverBackspace, telnet, keyMap });
+  keySettings.current = { keyboard, serverBackspace, telnet, keyMap };
+  const logEnabled = useRef(logging);
+  logEnabled.current = logging;
+  const callbacks = useRef({ setActions, onEnd, onControl, onError, onPaste, onMappedAction, onLogError });
+  callbacks.current = { setActions, onEnd, onControl, onError, onPaste, onMappedAction, onLogError };
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [regex, setRegex] = useState(false);
@@ -118,7 +141,28 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       model.parser.registerEscHandler({ final: 'c' }, () => { backarrowSendsBS = undefined; return false; }),
     ];
     model.attachCustomKeyEventHandler(event => {
-      if (event.type !== 'keydown' || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return true;
+      if (event.type !== 'keydown' || event.isComposing) return true;
+      const mapped = mappedKey(keySettings.current.keyMap, event);
+      if (mapped && !(event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'c' && !model.hasSelection())) {
+        event.preventDefault();
+        if (mapped.kind === 'send') { if (!event.repeat) enqueue(parseSendString(mapped.value)); }
+        else if (mapped.kind === 'script') {
+          if (!event.repeat && !ended && inputReady) callbacks.current.onMappedAction(mapped);
+        } else {
+          const name = mapped.name;
+          if (name === 'SB_PAGE_UP' || name === 'SB_PAGE_DOWN') model.scrollPages(name === 'SB_PAGE_UP' ? -1 : 1);
+          else if (name === 'SB_LINE_UP' || name === 'SB_LINE_DOWN') model.scrollLines(name === 'SB_LINE_UP' ? -1 : 1);
+          else if (name === 'SB_BEGIN' || name === 'SB_HOME') model.scrollToTop();
+          else if (name === 'SB_END') model.scrollToBottom();
+          else if (name.startsWith('MENU_TAB_') && !event.repeat) callbacks.current.onMappedAction(mapped);
+          else {
+            const sequence = vtSequence(model, name);
+            if (sequence) enqueue([sequence]);
+          }
+        }
+        return false;
+      }
+      if (event.ctrlKey || event.altKey || event.metaKey) return true;
       const { keyboard, serverBackspace, telnet } = keySettings.current;
       let mode: 'standard' | Exclude<ServerBackspace, 'auto'> = 'standard';
       if (event.key === 'Backspace') {
@@ -272,7 +316,14 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
           parsingOutput = true;
           await new Promise<void>(resolve => model.write(message.subarray(1), resolve));
           parsingOutput = false;
-          output.push(message.subarray(1));
+          const plainText = output.push(message.subarray(1));
+          if (plainText && logEnabled.current) {
+            try { await desktop.appendLog(id, plainText); }
+            catch {
+              logEnabled.current = false;
+              if (!disposed) callbacks.current.onLogError(id);
+            }
+          }
           // ConPTY can ask for the cursor position before consuming resize requests.
           if (!ssh && !resizeReady) { resizeReady = true; scheduleFlush(); }
         }

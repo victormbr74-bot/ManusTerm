@@ -7,6 +7,8 @@
     "allow-terminal-resize", "allow-terminal-telnet-erase", "allow-terminal-close", "allow-terminal-clone", "allow-profiles-list",
     "allow-terminal-script-pick", "allow-terminal-script-start",
     "allow-session-script-start", "allow-session-script-poll", "allow-session-script-reply", "allow-session-script-stop",
-    "allow-profile-save", "allow-profile-delete", "allow-transcript-save", "allow-comparison-open"
+    "allow-profile-save", "allow-profile-delete", "allow-transcript-save", "allow-comparison-open", "allow-serial-ports",
+    "allow-terminal-log-start", "allow-terminal-log-append", "allow-terminal-log-stop",
+    "allow-sftp-list", "allow-sftp-upload", "allow-sftp-download"
   ]
 }

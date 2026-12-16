@@ -153,6 +153,9 @@ pub enum Connect {
     Local {
         shell: Shell,
     },
+    Serial {
+        settings: crate::protocols::serial::Settings,
+    },
     Ssh {
         endpoint: Endpoint,
         username: String,

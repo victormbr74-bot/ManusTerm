@@ -206,14 +206,12 @@ try {
     await expect(dialog.getByLabel('Linhas de histórico')).toHaveValue('650');
     await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await savedProfile.dispatchEvent('click');
-    if (legacySsh) {
-      const compatibility = page.getByRole('dialog', { name: 'Compatibilidade SSH' });
-      await expect(compatibility).toContainText('HMAC-SHA1', { timeout: 15000 });
-      await expect(compatibility.locator('input[type="password"]')).toHaveCount(0);
-      await compatibility.getByRole('button', { name: 'Permitir nesta conexão' }).dispatchEvent('click');
-    }
     const trust = page.getByRole('dialog', { name: 'Verificar identidade do servidor' });
     await expect(trust).toBeVisible({ timeout: 15000 });
+    if (legacySsh) {
+      await expect(trust).toContainText('HMAC-SHA1');
+      await expect(trust.locator('input[type="password"]')).toHaveCount(0);
+    }
     await trust.getByRole('button', { name: 'Confio neste fingerprint' }).dispatchEvent('click');
     const auth = page.getByRole('dialog', { name: 'Autenticação SSH' });
     const remoteOutput = page.locator('.terminal-pane:visible .xterm-rows');

@@ -9,17 +9,20 @@ export const defaultSshTerminal: TerminalSettings = { term: 'xterm-256color', co
 export type Shell = 'default' | 'cmd' | 'wsl' | 'bash';
 export type Protocol = 'ssh' | 'telnet';
 export type Auth = { method: 'auto' } | { method: 'key'; path: string; passphrase: string };
+export type SerialSettings = { port: string; baud: number; dataBits: number; stopBits: number;
+  parity: 'none' | 'even' | 'odd'; flow: 'none' | 'hardware' | 'software' };
 export type Connection = { protocol: 'local'; shell: Shell }
+  | { protocol: 'serial'; settings: SerialSettings }
   | { protocol: 'ssh'; endpoint: Endpoint; username: string; auth: Auth; term: TerminalType }
   | { protocol: 'telnet'; endpoint: Endpoint; acknowledged: boolean };
 export type Profile = { id: number | null; name: string; folder: string; protocol: Protocol; endpoint: Endpoint; username: string; terminal: TerminalSettings };
 export type SshAlgorithms = { ciphers: string[]; macs: string[]; hostKeys: string[]; keyExchange: string[]; compression: string[] };
 export type Start = { kind: 'opened'; id: number };
 export type SshPrompt = { round: number } & (
-  { kind: 'legacyCompatibility' } |
-  { kind: 'trust'; fingerprint: string } |
+  { kind: 'trust'; fingerprint: string; legacy?: boolean } |
   { kind: 'challenge'; password: boolean; name: string; instructions: string; prompts: { label: string; echo: boolean }[] });
 export type TerminalControl = SshPrompt | { kind: 'ready'; round: 0 };
+export type SftpListing = { path: string; entries: { name: string; directory: boolean; file: boolean; size?: number }[]; limited: boolean };
 
 export const native = isTauri;
 export const desktop = {
@@ -37,6 +40,13 @@ export const desktop = {
   stopSessionScript: (id: number) => invoke<void>('session_script_stop', { id }),
   sshAlgorithms: () => invoke<SshAlgorithms>('ssh_algorithms'),
   read: (id: number) => invoke<ArrayBuffer>('terminal_read', { id }),
+  serialPorts: () => invoke<string[]>('serial_ports'),
+  listSftp: (id: number, path: string) => invoke<SftpListing>('sftp_list', { id, path }),
+  uploadSftp: (id: number, path: string) => invoke<boolean>('sftp_upload', { id, path }),
+  downloadSftp: (id: number, path: string) => invoke<boolean>('sftp_download', { id, path }),
+  startLog: (id: number) => invoke<boolean>('terminal_log_start', { id }),
+  appendLog: (id: number, text: string) => invoke<void>('terminal_log_append', { id, text }),
+  stopLog: (id: number) => invoke<void>('terminal_log_stop', { id }),
   respond: (id: number, round: number, answers: string[]) => invoke<void>('terminal_respond', { id, round, answers }),
   write: (id: number, data: string) => invoke<void>('terminal_write', { id, data }),
   telnetErase: (id: number) => invoke<void>('terminal_telnet_erase', { id }),

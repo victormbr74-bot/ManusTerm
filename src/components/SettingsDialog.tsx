@@ -1,17 +1,19 @@
 import { useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, Globe2, Plus, Trash2, X } from 'lucide-react';
 import { Modal } from './Dialogs';
-import type { Language, Messages } from '../locales/messages';
+import { messages, type Language, type Messages } from '../locales/messages';
 import { defaultButtons, displayShortcut, GENERAL_GROUP, isScriptAction, MAX_CUSTOM_BUTTONS, MAX_HIGHLIGHT_TEXT, MAX_HIGHLIGHTS, pressedShortcut,
   type BuiltinId, type Button, type ButtonAction, type ButtonGroup, type HighlightRule, type Palette, type ServerBackspace,
   type TerminalColors, type TerminalKeyboard, type Theme } from '../preferences';
 import { desktop, native } from '../services/desktop';
 import { decodeKeywordList, parseKeywordList } from '../keyword-import';
 import { highlightNeedsLine, promptPatterns, validHighlightRegex } from './terminal-highlights';
+import { parseKeyMap, type KeyMap } from '../keymap';
+import { workspaceMessages } from '../locales/workspace';
 
 export type SettingsSection = 'appearance' | 'highlights' | 'buttons' | 'keyboard';
 
-function ToolbarActionFields({ m, action, text, required, update }: {
+export function ToolbarActionFields({ m, action, text, required, update }: {
   m: Messages; action: ButtonAction; text: string; required?: boolean;
   update: (action: ButtonAction, text: string) => void;
 }) {
@@ -52,27 +54,30 @@ function ToolbarActionFields({ m, action, text, required, update }: {
   </>;
 }
 
-export function ToolbarItemDialog({ mode, groupName, m, mac, shortcuts, close, create }: {
+export function ToolbarItemDialog({ mode, initial, groupName, m, mac, shortcuts, close, save }: {
   mode: 'group' | 'button' | 'key'; groupName: string; m: Messages; mac: boolean; shortcuts: string[]; close: () => void;
-  create: (name: string, text: string, color: string, action: ButtonAction, shortcut: string) => void;
+  initial?: Extract<Button, { kind: 'text' }>;
+  save: (name: string, text: string, color: string, action: ButtonAction, shortcut: string) => void;
 }) {
   const grouping = mode === 'group';
   const mapping = mode === 'key';
-  const [content, setContent] = useState<{ action: ButtonAction; text: string }>({ action: 'send', text: '' });
-  const [shortcut, setShortcut] = useState('');
+  const title = initial ? m.editButton : grouping ? m.addGroup : mapping ? m.mapKey : m.addButton;
+  const [content, setContent] = useState({ action: initial?.action ?? 'send', text: initial?.text ?? '' });
+  const [shortcut, setShortcut] = useState(initial?.shortcut ?? '');
   const [capturing, setCapturing] = useState(false);
   const [conflict, setConflict] = useState(false);
-  return <Modal title={grouping ? m.addGroup : mapping ? m.mapKey : m.addButton} close={close} closeLabel={m.close}>
+  return <Modal title={title} close={close} closeLabel={m.close}>
     <form className="connection-form" onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       const name = String(data.get('name') ?? '').trim() || (mapping ? displayShortcut(shortcut, mac) : '');
       const text = isScriptAction(content.action) ? content.text.trim() : content.text;
-      if (name && (grouping || text) && (!mapping || shortcut) && !conflict) create(name, text, String(data.get('color') ?? ''), content.action, shortcut);
+      if (name && (grouping || text) && (!mapping || shortcut) && !conflict) save(name, text, String(data.get('color') ?? ''), content.action, shortcut);
     }}>
       <fieldset>
         {mode === 'button' && <p className="settings-help">{m.buttonGroup} · {groupName}</p>}
-        <label>{grouping ? m.groupName : m.buttonLabel}<input name="name" required={!mapping} maxLength={48} data-initial-focus="" /></label>
+        <label>{grouping ? m.groupName : m.buttonLabel}<input name="name" defaultValue={initial?.label}
+          required={!mapping} maxLength={48} data-initial-focus="" /></label>
         {!grouping && <>
           <div className="preference-actions">
             <button type="button" aria-label={m.keyCombination} onClick={() => { setCapturing(true); setConflict(false); }}
@@ -91,7 +96,7 @@ export function ToolbarItemDialog({ mode, groupName, m, mac, shortcuts, close, c
           </div>
           {conflict && <p className="shortcut-error" role="alert">{m.shortcutConflict}</p>}
           <ToolbarActionFields m={m} {...content} required update={(action, text) => setContent({ action, text })} />
-          {!mapping && <label>{m.buttonColor}<input name="color" type="color" defaultValue="#edcb56" /></label>}
+          {!mapping && <label>{m.buttonColor}<input name="color" type="color" defaultValue={initial?.color ?? '#edcb56'} /></label>}
         </>}
       </fieldset>
       <div className="dialog-actions"><button type="button" onClick={close}>{m.cancel}</button>
@@ -105,6 +110,7 @@ type SettingsProps = {
   theme: Theme; setTheme: (theme: Theme) => void; mac: boolean; labels: Record<BuiltinId, { label: string }>;
   colors: TerminalColors; setColors: Dispatch<SetStateAction<TerminalColors>>; foreground: string; background: string;
   keyboard: TerminalKeyboard; setKeyboard: Dispatch<SetStateAction<TerminalKeyboard>>;
+  keyMap?: KeyMap; setKeyMap: (map?: KeyMap) => void;
   serverKeyboard?: { name: string; telnet: boolean; mode?: ServerBackspace; set: (value?: ServerBackspace) => void };
   highlights: HighlightRule[]; setHighlights: Dispatch<SetStateAction<HighlightRule[]>>;
   buttons: Button[]; setButtons: Dispatch<SetStateAction<Button[]>>;
@@ -160,6 +166,7 @@ export function SettingsDialog(props: SettingsProps) {
         <option value="del">{m.keyboardDEL}</option>
       </select></label>
       <p className="settings-help">{m.terminalKeyboardHelp}</p>
+      <KeyMapSettings language={language} map={props.keyMap} setMap={props.setKeyMap} />
       {serverKeyboard && <fieldset className="preference-card">
         <legend>{serverKeyboard.name}</legend>
         <label>{m.serverBackspace}<select value={serverKeyboard.mode ?? ''} onChange={event => {
@@ -176,6 +183,48 @@ export function SettingsDialog(props: SettingsProps) {
     </div>}
   </Modal>;
 }
+
+function KeyMapSettings({ language, map, setMap }: { language: Language; map?: KeyMap; setMap: (map?: KeyMap) => void }) {
+  const w = workspaceMessages[language];
+  const [error, setError] = useState(false);
+  const [pending, setPending] = useState<KeyMap>();
+  async function importMap(file: File) {
+    setError(false);
+    setPending(undefined);
+    try {
+      if (!/\.key$/i.test(file.name) || file.size > 2 * 1024 * 1024) throw new Error();
+      const result = parseKeyMap(decodeKeywordList(new Uint8Array(await file.arrayBuffer())), file.name);
+      if (!result || !Object.keys(result.entries).length) throw new Error();
+      setPending(result);
+    } catch { setError(true); }
+  }
+  return <fieldset className="preference-card">
+    <legend>{w.keyMap}</legend>
+    <p className="settings-help">{w.keyHint}</p>
+    <label>{w.keyImport}<input type="file" accept=".key" onChange={event => {
+      const file = event.currentTarget.files?.[0];
+      if (file) void importMap(file);
+      event.currentTarget.value = '';
+    }} /></label>
+    {error && <p role="alert" className="shortcut-error">{w.keyInvalid}</p>}
+    {pending && <>
+      <p className="settings-help">{pending.name} · {w.keySummary(Object.keys(pending.entries).length, pending.skipped)}</p>
+      <p className="settings-help">{w.keyImportNote}</p>
+      <div className="preference-actions">
+        <button className="primary" onClick={() => { setMap({ ...pending, enabled: true }); setPending(undefined); }}>{w.keyActivate}</button>
+        <button onClick={() => setPending(undefined)}>{messages[language].cancel}</button>
+      </div>
+    </>}
+    {map && !pending && <>
+      <p className="settings-help">{map.name} · {w.keySummary(Object.keys(map.entries).length, map.skipped)}</p>
+      <div className="preference-actions">
+        <button onClick={() => setMap({ ...map, enabled: !map.enabled })}>{map.enabled ? w.keyDeactivate : w.keyActivate}</button>
+        <button onClick={() => setMap()}>{w.keyClear}</button>
+      </div>
+    </>}
+  </fieldset>;
+}
+
 
 function HighlightSettings({ m, highlights, setHighlights }: Pick<SettingsProps, 'm' | 'highlights' | 'setHighlights'>) {
   const file = useRef<HTMLInputElement>(null);

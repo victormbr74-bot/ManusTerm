@@ -39,3 +39,8 @@
 }
 .diff-gutter b { color: var(--diff-edge); }
 .diff-cell code { padding: 0 8px; font: inherit; color: var(--terminal-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comparison-input { grid-row: 3; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px; }
+.comparison-input p { margin: 0; }
+.comparison-input label { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+.comparison-input textarea { resize: none; padding: 10px; background: var(--terminal-background); color: var(--terminal-foreground);
+  border: 1px solid var(--line); border-radius: 6px; font: 13px/1.6 'Cascadia Mono', Consolas, monospace; }
