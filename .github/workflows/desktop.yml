@@ -62,7 +62,8 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             bundles: app,dmg
-          - runner: macos-15
+          # Cross-build for Apple Silicon when the hosted ARM runners are busy.
+          - runner: macos-26-intel
             target: aarch64-apple-darwin
             bundles: app,dmg
     runs-on: ${{ matrix.runner }}
@@ -87,7 +88,10 @@ jobs:
       - name: Build packages
         shell: bash
         run: |
-          if [[ "$RUNNER_OS" == macOS ]]; then export APPLE_SIGNING_IDENTITY="-"; fi
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            rustup target add "$MANUSTERM_TARGET"
+            export APPLE_SIGNING_IDENTITY="-"
+          fi
           npm run tauri -- build --target "$MANUSTERM_TARGET" --bundles "$MANUSTERM_BUNDLES" -- --locked
       - name: Stage Windows installers
         if: runner.os == 'Windows'
