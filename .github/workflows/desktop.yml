@@ -115,7 +115,7 @@ jobs:
           if [[ "$MANUSTERM_TARGET" == aarch64-* ]]; then arch=arm64; macho_arch=arm64; fi
           app="$bundle/macos/ManusTerm.app"
           executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
-          lipo -verify_arch "$macho_arch" "$app/Contents/MacOS/$executable"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch "$macho_arch"
           codesign --verify --deep --strict "$app"
           dmgs=( "$bundle"/dmg/*.dmg )
           test "${#dmgs[@]}" -eq 1 && test -f "${dmgs[0]}"
