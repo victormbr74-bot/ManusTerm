@@ -77,13 +77,13 @@ fn uses_crt(source: &str, kind: ScriptKind) -> bool {
                 break;
             } else if matches!(ch, '\'' | '"') {
                 quote = Some(ch);
-            } else if ch == 'c' && !(previous.is_ascii_alphanumeric() || previous == '_') {
-                if line[i..]
+            } else if ch == 'c'
+                && !(previous.is_ascii_alphanumeric() || previous == '_')
+                && line[i..]
                     .strip_prefix("crt")
                     .is_some_and(|rest| rest.trim_start().starts_with('.'))
-                {
-                    return true;
-                }
+            {
+                return true;
             }
             previous = ch;
         }
