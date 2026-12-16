@@ -86,7 +86,9 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Build packages
         shell: bash
-        run: npm run tauri -- build --target "$MANUSTERM_TARGET" --bundles "$MANUSTERM_BUNDLES" -- --locked
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then export APPLE_SIGNING_IDENTITY="-"; fi
+          npm run tauri -- build --target "$MANUSTERM_TARGET" --bundles "$MANUSTERM_BUNDLES" -- --locked
       - name: Stage Windows installers
         if: runner.os == 'Windows'
         shell: pwsh
@@ -109,11 +111,16 @@ jobs:
           mkdir -p artifacts
           bundle="src-tauri/target/$MANUSTERM_TARGET/release/bundle"
           arch=x64
-          if [[ "$MANUSTERM_TARGET" == aarch64-* ]]; then arch=arm64; fi
+          macho_arch=x86_64
+          if [[ "$MANUSTERM_TARGET" == aarch64-* ]]; then arch=arm64; macho_arch=arm64; fi
+          app="$bundle/macos/ManusTerm.app"
+          executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+          lipo -verify_arch "$macho_arch" "$app/Contents/MacOS/$executable"
+          codesign --verify --deep --strict "$app"
           dmgs=( "$bundle"/dmg/*.dmg )
           test "${#dmgs[@]}" -eq 1 && test -f "${dmgs[0]}"
           cp "${dmgs[0]}" "artifacts/ManusTerm-$arch.dmg"
-          ditto -c -k --keepParent "$bundle/macos/ManusTerm.app" "artifacts/ManusTerm-$arch.app.zip"
+          ditto -c -k --keepParent "$app" "artifacts/ManusTerm-$arch.app.zip"
       - name: SBOM and SHA-256
         shell: bash
         run: |

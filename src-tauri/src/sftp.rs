@@ -39,7 +39,9 @@ pub async fn sftp_list(sessions: State<'_, Sessions>, id: u32, path: String) -> 
     let connection = sessions.ssh_connection(id)?;
     let sftp = connection.sftp().await?;
     let canonical = sftp.canonicalize(path).await.map_err(|_| "sftp")?;
-    if !valid_path(&canonical) { return Err("sftp".into()); }
+    if !valid_path(&canonical) {
+        return Err("sftp".into());
+    }
     let remote = sftp.read_dir(&canonical).await.map_err(|_| "sftp")?;
     let mut limited = false;
     let mut entries = Vec::new();
@@ -170,7 +172,13 @@ pub async fn sftp_download(
     let mut target = File::from_std(temporary.reopen().map_err(|_| "sftp")?);
     let connection = sessions.ssh_connection(id)?;
     let sftp = connection.sftp().await?;
-    if !sftp.metadata(&path).await.map_err(|_| "sftp")?.file_type().is_file() {
+    if !sftp
+        .metadata(&path)
+        .await
+        .map_err(|_| "sftp")?
+        .file_type()
+        .is_file()
+    {
         return Err("sftp".into());
     }
     let mut source = sftp.open(path).await.map_err(|_| "sftp")?;

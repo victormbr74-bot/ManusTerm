@@ -76,11 +76,11 @@ pub async fn terminal_log_append(
         return Err("sessionLog".into());
     }
     let mut active = logs.0.lock().await;
-    if let Some(file) = active.get_mut(&id) {
-        if file.write_all(text.as_bytes()).await.is_err() || file.flush().await.is_err() {
-            active.remove(&id);
-            return Err("sessionLog".into());
-        }
+    if let Some(file) = active.get_mut(&id)
+        && (file.write_all(text.as_bytes()).await.is_err() || file.flush().await.is_err())
+    {
+        active.remove(&id);
+        return Err("sessionLog".into());
     }
     Ok(())
 }
