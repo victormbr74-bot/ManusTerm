@@ -1,5 +1,9 @@
 # Histórico
 
+## Não publicado
+
+- Mapeamentos de teclado importados de arquivos `.key` do SecureCRT podem ser editados, excluídos e adicionados nas configurações de teclado, com busca e captura da tecla. Também é possível criar um mapa vazio.
+
 ## 0.1.2
 
 - Guias e painéis podem ser renomeados por clique duplo, F2 ou menu de contexto; o nome é mantido ao reconectar.

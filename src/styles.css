@@ -112,6 +112,14 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .import-labels { padding-left: 24px; overflow-wrap: anywhere; }
 .import-skipped small { overflow-wrap: anywhere; }
 .import-warning { color: var(--muted); font-style: italic; }
+.keymap-filter { flex: 1; min-width: 140px; }
+.keymap-list { display: grid; gap: 2px; max-height: 320px; margin: 6px 0; padding: 0; overflow: auto; list-style: none; }
+.keymap-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; border-radius: 5px; }
+.keymap-row:hover { background: var(--chrome); }
+.keymap-row kbd { flex: 0 0 auto; min-width: 92px; }
+.keymap-action { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.keymap-editor { margin: 4px 0; }
 .new-tab { margin: auto 1px auto 5px; }
 .shell-menu { display: flex; align-self: center; position: relative; margin-right: 6px; }
 .shell-menu summary { cursor: pointer; list-style: none; width: 25px; }

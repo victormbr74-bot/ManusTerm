@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
-import { ArrowDown, ArrowUp, ChevronRight, Globe2, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Globe2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Modal } from './Dialogs';
 import { messages, type Language, type Messages } from '../locales/messages';
 import { defaultButtons, displayShortcut, GENERAL_GROUP, isScriptAction, MAX_CUSTOM_BUTTONS, MAX_HIGHLIGHT_TEXT, MAX_HIGHLIGHTS, pressedShortcut,
@@ -8,7 +8,8 @@ import { defaultButtons, displayShortcut, GENERAL_GROUP, isScriptAction, MAX_CUS
 import { desktop, native } from '../services/desktop';
 import { decodeKeywordList, parseKeywordList } from '../keyword-import';
 import { highlightNeedsLine, promptPatterns, validHighlightRegex } from './terminal-highlights';
-import { parseKeyMap, type KeyMap } from '../keymap';
+import { displaySignature, eventSignature, keyFunctions, MAX_KEYMAP_ENTRIES, parseKeyMap, validMappedAction,
+  type KeyMap, type MappedAction } from '../keymap';
 import { workspaceMessages } from '../locales/workspace';
 
 export type SettingsSection = 'appearance' | 'highlights' | 'buttons' | 'keyboard';
@@ -184,6 +185,143 @@ export function SettingsDialog(props: SettingsProps) {
   </Modal>;
 }
 
+type KeyDraft = { original?: string; signature?: string; action: MappedAction };
+const MAX_KEY_ROWS = 200;
+
+function actionKind(action: MappedAction) {
+  return action.kind === 'script' ? action.script : action.kind;
+}
+
+function KeyMapEditor({ language, map, setMap }: { language: Language; map: KeyMap; setMap: (map?: KeyMap) => void }) {
+  const m = messages[language];
+  const w = workspaceMessages[language];
+  const [filter, setFilter] = useState('');
+  const [draft, setDraft] = useState<KeyDraft>();
+  const [capturing, setCapturing] = useState(false);
+  const [draftError, setDraftError] = useState('');
+  const [picking, setPicking] = useState(false);
+  const entries = Object.entries(map.entries);
+  const full = entries.length >= MAX_KEYMAP_ENTRIES;
+  const term = filter.trim().toLowerCase();
+  function describe(action: MappedAction) {
+    if (action.kind === 'send') return `${m.sendString}: ${action.value}`;
+    if (action.kind === 'script') return `${action.script === 'py' ? m.runPython : m.runVbs}: ${action.path}`;
+    return `${w.keyFunction}: ${action.name}`;
+  }
+  const visible = entries.filter(([key, action]) => !term ||
+    displaySignature(key).toLowerCase().includes(term) || describe(action).toLowerCase().includes(term));
+
+  function open(next?: KeyDraft) {
+    setDraft(next); setCapturing(false); setDraftError('');
+  }
+  function setKind(kind: string) {
+    if (!draft) return;
+    const action: MappedAction = kind === 'function' ? { kind: 'function', name: keyFunctions[0] }
+      : kind === 'py' || kind === 'vbs' ? { kind: 'script', script: kind, path: '' } : { kind: 'send', value: '' };
+    setDraft({ ...draft, action });
+    setDraftError('');
+  }
+  async function chooseScript() {
+    if (draft?.action.kind !== 'script' || picking) return;
+    const script = draft.action.script;
+    setPicking(true);
+    try {
+      const path = await desktop.pickScript(script);
+      if (path) setDraft(current => current && { ...current, action: { kind: 'script', script, path } });
+    } catch { setDraftError(m.scriptPickError); }
+    finally { setPicking(false); }
+  }
+  function save() {
+    if (!draft) return;
+    const { original, signature } = draft;
+    if (!signature) { setDraftError(w.keyNeedKey); return; }
+    if (!validMappedAction(draft.action)) { setDraftError(w.keyNeedAction); return; }
+    if (signature !== original && map.entries[signature]) { setDraftError(w.keyConflict(displaySignature(signature))); return; }
+    const action = draft.action.kind === 'script' ? { ...draft.action, path: draft.action.path.trim() } : draft.action;
+    // Keep the position of an edited mapping so the list does not jump.
+    const next = original
+      ? Object.fromEntries(entries.map(([key, value]) => key === original ? [signature, action] : [key, value]))
+      : { ...map.entries, [signature]: action };
+    setMap({ ...map, entries: next });
+    open();
+  }
+  function remove(key: string) {
+    const next = { ...map.entries };
+    delete next[key];
+    setMap({ ...map, entries: next });
+    if (draft?.original === key) open();
+  }
+
+  const scriptAction = draft?.action.kind === 'script' ? draft.action : undefined;
+  const editor = draft && <fieldset className="preference-card keymap-editor">
+    <legend>{draft.original ? w.keyEditTitle : w.keyAdd}</legend>
+    <label><span>{w.keyKey}</span>
+      <button type="button" aria-pressed={capturing}
+        onClick={() => { setCapturing(true); setDraftError(''); }} onBlur={() => setCapturing(false)}
+        onKeyDown={event => {
+          if (!capturing || event.key === 'Tab') return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.shiftKey) { setCapturing(false); return; }
+          const signature = eventSignature(event.nativeEvent);
+          if (!signature) return;
+          setDraft({ ...draft, signature });
+          setCapturing(false);
+          setDraftError('');
+        }}>{capturing ? m.pressShortcut : draft.signature ? displaySignature(draft.signature) : w.keyChoose}</button>
+    </label>
+    <label><span>{m.buttonAction}</span><select value={actionKind(draft.action)} onChange={event => setKind(event.target.value)}>
+      <option value="send">{m.sendString}</option>
+      <option value="vbs">{m.runVbs}</option>
+      <option value="py">{m.runPython}</option>
+      <option value="function">{w.keyFunction}</option>
+    </select></label>
+    {draft.action.kind === 'send' && <>
+      <label><span>{m.sendStringValue}</span><textarea rows={3} maxLength={4000} spellCheck={false} value={draft.action.value}
+        onChange={event => setDraft({ ...draft, action: { kind: 'send', value: event.target.value } })} /></label>
+      <p className="settings-help">{m.sendStringHelp}</p>
+    </>}
+    {scriptAction && <>
+      <label><span>{m.scriptPath}</span><input value={scriptAction.path} maxLength={4000} spellCheck={false}
+        onChange={event => setDraft({ ...draft, action: { ...scriptAction, path: event.target.value } })} /></label>
+      <button type="button" className="preference-add" disabled={picking || !native()} onClick={() => void chooseScript()}>{m.chooseScript}</button>
+    </>}
+    {draft.action.kind === 'function' && <label><span>{w.keyFunction}</span>
+      <select value={draft.action.name} onChange={event => setDraft({ ...draft, action: { kind: 'function', name: event.target.value } })}>
+        {keyFunctions.map(name => <option key={name} value={name}>{name}</option>)}
+      </select></label>}
+    {draftError && <p role="alert" className="shortcut-error">{draftError}</p>}
+    <div className="preference-actions">
+      <button type="button" className="primary" onClick={save}>{m.save}</button>
+      <button type="button" onClick={() => open()}>{m.cancel}</button>
+    </div>
+  </fieldset>;
+
+  return <>
+    <div className="preference-actions">
+      <button type="button" disabled={full || Boolean(draft && !draft.original)}
+        onClick={() => open({ action: { kind: 'send', value: '' } })}><Plus size={15} />{w.keyAdd}</button>
+      {entries.length > 8 && <input type="search" className="keymap-filter" aria-label={w.keyFilter} placeholder={w.keyFilter}
+        value={filter} onChange={event => setFilter(event.target.value)} />}
+    </div>
+    {draft && !draft.original && editor}
+    {!entries.length && <p className="settings-help">{w.keyEmpty}</p>}
+    <ul className="keymap-list">
+      {visible.slice(0, MAX_KEY_ROWS).map(([key, action]) => <li key={key}>
+        {draft?.original === key ? editor : <div className="keymap-row">
+          <kbd>{displaySignature(key)}</kbd>
+          <span className="keymap-action" title={describe(action)}>{describe(action)}</span>
+          <button type="button" className="icon-button" aria-label={`${w.libraryEdit} ${displaySignature(key)}`}
+            onClick={() => open({ original: key, signature: key, action })}><Pencil size={14} /></button>
+          <button type="button" className="icon-button" aria-label={`${w.libraryRemove} ${displaySignature(key)}`}
+            onClick={() => remove(key)}><Trash2 size={14} /></button>
+        </div>}
+      </li>)}
+    </ul>
+    {visible.length > MAX_KEY_ROWS && <p className="settings-help">{w.keyMore(MAX_KEY_ROWS, visible.length)}</p>}
+  </>;
+}
+
 function KeyMapSettings({ language, map, setMap }: { language: Language; map?: KeyMap; setMap: (map?: KeyMap) => void }) {
   const w = workspaceMessages[language];
   const [error, setError] = useState(false);
@@ -221,7 +359,10 @@ function KeyMapSettings({ language, map, setMap }: { language: Language; map?: K
         <button onClick={() => setMap({ ...map, enabled: !map.enabled })}>{map.enabled ? w.keyDeactivate : w.keyActivate}</button>
         <button onClick={() => setMap()}>{w.keyClear}</button>
       </div>
+      <KeyMapEditor language={language} map={map} setMap={setMap} />
     </>}
+    {!map && !pending && <button type="button" onClick={() => setMap({ name: w.keyCustomName, enabled: true, skipped: 0, entries: {} })}>
+      <Plus size={15} />{w.keyNew}</button>}
   </fieldset>;
 }
 
