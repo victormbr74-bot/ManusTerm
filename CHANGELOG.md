@@ -1,5 +1,9 @@
 # Histórico
 
+## Não publicado
+
+- O robô ganhou vida própria: os olhos seguem o mouse e olham em volta sozinhos, ele pisca, faz reações espontâneas e de vez em quando passeia pela janela. Arrastado para outro lugar, reclama e volta andando para o seu lugar. O clique não dispara mais reações.
+
 ## 0.1.4
 
 - Histórico do terminal ampliado: até 200.000 linhas (antes 50.000), com 100.000 como padrão para o terminal local e novos perfis. Sessões importadas do SecureCRT mantêm o tamanho original, como 128.000.

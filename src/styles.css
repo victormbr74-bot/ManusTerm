@@ -121,18 +121,24 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
   font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .keymap-editor { margin: 4px 0; }
 .new-tab { margin: auto 1px auto 5px; }
-.mascot { --mascot-eye: var(--canvas); align-self: center; display: grid; place-items: center; width: 34px; height: 34px;
-  margin-left: 4px; padding: 0; border: none; border-radius: 8px; background: transparent; color: var(--ink); }
-.mascot:hover { background: var(--surface); }
+.mascot-home { flex: 0 0 auto; align-self: center; width: 34px; height: 34px; margin-left: 4px; }
+.mascot { --mascot-eye: var(--canvas); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px;
+  color: var(--ink); cursor: grab; touch-action: none; user-select: none; transition-property: left, top; transition-timing-function: linear; }
+.mascot.is-floating { position: fixed; z-index: 25; filter: drop-shadow(0 2px 3px var(--shade)); }
+.mascot.is-dragging { cursor: grabbing; animation: mascot-dangle .7s ease-in-out infinite; }
+.mascot.is-walking { animation: mascot-walk .42s ease-in-out infinite; }
 .mascot svg { overflow: visible; }
 .mascot-head, .mascot-bulb { fill: currentColor; }
-.mascot-antenna { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.mascot-antenna, .mascot-feet path { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.mascot-feet { display: none; }
+.mascot:is(.is-walking, .is-dragging) .mascot-feet { display: inline; }
+.mascot.is-walking .mascot-feet path { animation: mascot-step .42s ease-in-out infinite; transform-box: fill-box; transform-origin: top; }
+.mascot.is-walking .mascot-feet path + path { animation-delay: -.21s; }
 .mascot-eye, .mascot-mouth, .mascot-tear { fill: var(--mascot-eye); }
-.mascot-pupil { fill: currentColor; }
+.mascot-pupil { fill: currentColor; transition: transform .35s ease-out; }
 .mascot-eye-lines path, .mascot-lines path { fill: none; stroke: var(--mascot-eye); stroke-width: 1.7; stroke-linecap: round; }
-.mascot-body, .mascot-eyes, .mascot-pupil { transform-box: fill-box; transform-origin: center; }
-.mascot-awake .mascot-pupil { animation: mascot-look 6s ease-in-out infinite; }
-.mascot-awake .mascot-eyes { animation: mascot-blink 4.5s infinite; }
+.mascot-body, .mascot-eyes { transform-box: fill-box; transform-origin: center; }
+.mascot-eyes { transition: transform .07s; }
 .mascot-awake .mascot-bulb { animation: mascot-bulb 3s ease-in-out infinite; }
 .mascot-sleeping .mascot-body { animation: mascot-breathe 3.6s ease-in-out infinite; }
 .mascot-sleeping { color: var(--quiet); }
@@ -147,9 +153,9 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .mascot-angry .mascot-body { animation: mascot-shake .12s linear 8; }
 .mascot-surprised { color: var(--alert); }
 .mascot-surprised .mascot-body { animation: mascot-jump .5s ease-out; }
-@keyframes mascot-look { 0%, 20%, 100% { transform: translateX(0); } 30%, 45% { transform: translateX(-1.4px); }
-  55%, 70% { transform: translateX(1.4px); } 80% { transform: translate(0, -1px); } }
-@keyframes mascot-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+@keyframes mascot-walk { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2px) rotate(3deg); } }
+@keyframes mascot-step { 0%, 100% { transform: rotate(-25deg); } 50% { transform: rotate(25deg); } }
+@keyframes mascot-dangle { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 @keyframes mascot-bulb { 50% { opacity: .55; } }
 @keyframes mascot-breathe { 50% { transform: translateY(1px) scale(.97); } }
 @keyframes mascot-z { 0% { opacity: 0; transform: translate(-3px, 4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(2px, -4px); } }
@@ -157,7 +163,6 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 @keyframes mascot-tear { 0% { opacity: 0; transform: translateY(-2px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(5px); } }
 @keyframes mascot-shake { 25% { transform: translateX(-1px) rotate(-3deg); } 75% { transform: translateX(1px) rotate(3deg); } }
 @keyframes mascot-jump { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-5px) scale(1.08); } 100% { transform: translateY(0) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .mascot * { animation: none !important; transition: none !important; } }
 .shell-menu { display: flex; align-self: center; position: relative; margin-right: 6px; }
 .shell-menu summary { cursor: pointer; list-style: none; width: 25px; }
 /* The menu opens at the right edge of the window, so it is aligned to the right of its button to stay on screen. */

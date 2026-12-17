@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mascotMood, mascotSignal, nextMascotState, onMascotSignal, REACTION_TIME, SLEEP_AFTER, type MascotSignal } from './mascot';
+import { clampToWindow, gazeToward, mascotMood, mascotSignal, nextMascotState, onMascotSignal, randomSpot, REACTION_TIME,
+  SLEEP_AFTER, walkDuration, type MascotSignal } from './mascot';
 
 describe('tab bar robot', () => {
   it('sleeps without activity, wakes on activity and shows reactions for a while', () => {
@@ -14,6 +15,24 @@ describe('tab bar robot', () => {
     // Activity does not cut a reaction short.
     state = nextMascotState(nextMascotState(state, 'happy', 200_000), 'activity', 200_100);
     expect(mascotMood(state, 200_200)).toBe('happy');
+  });
+
+  it('keeps falling asleep after its own idle reactions', () => {
+    const state = nextMascotState({ reactionUntil: 0, activeAt: 0 }, 'happy', 30_000, false);
+    expect(mascotMood(state, 30_100)).toBe('happy');
+    expect(mascotMood(state, SLEEP_AFTER)).toBe('sleeping');
+  });
+
+  it('walks at a steady pace, looks toward a point and stays inside the window', () => {
+    expect(walkDuration({ x: 0, y: 0 }, { x: 900, y: 0 })).toBe(9000);
+    expect(walkDuration({ x: 0, y: 0 }, { x: 0, y: 0 })).toBe(250);
+    expect(walkDuration({ x: 0, y: 0 }, { x: 300, y: 400 })).toBe(5556);
+    expect(gazeToward({ x: 0, y: 0 }, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    expect(gazeToward({ x: 0, y: 0 }, { x: 600, y: 0 })).toEqual({ x: 1, y: 0 });
+    expect(gazeToward({ x: 0, y: 0 }, { x: 0, y: -60 })).toEqual({ x: 0, y: -0.5 });
+    expect(randomSpot(800, 600, 34, () => 0)).toEqual({ x: 16, y: 56 });
+    expect(randomSpot(800, 600, 34, () => 1)).toEqual({ x: 750, y: 550 });
+    expect(clampToWindow({ x: -20, y: 900 }, 800, 600, 34)).toEqual({ x: 0, y: 566 });
   });
 
   it('throttles activity signals but passes every reaction', () => {
