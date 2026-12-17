@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.5
 
 - O robô ganhou vida própria: os olhos seguem o mouse e olham em volta sozinhos, ele pisca, faz reações espontâneas e de vez em quando passeia pela janela. Arrastado para outro lugar, reclama e volta andando para o seu lugar. O clique não dispara mais reações.
 
