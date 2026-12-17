@@ -15,7 +15,8 @@ export type HighlightRule = {
 };
 export const MAX_HIGHLIGHT_TEXT = 1024;
 export const MAX_HIGHLIGHTS = 512;
-export const MAX_CUSTOM_BUTTONS = 24;
+// SecureCRT button bars imported from ButtonBarV3/V5.ini often hold dozens of buttons across several groups.
+export const MAX_CUSTOM_BUTTONS = 300;
 
 const palettes: Record<Exclude<Palette, 'automatic'>, ITheme> = {
   classic: { foreground: '#f5f5f5', background: '#000000', black: '#1d1d1d', red: '#d74c4c',
@@ -130,7 +131,16 @@ export type Button = { id: string; visible: boolean; shortcut: string } &
 
 export type ButtonGroup = { id: string; name: string };
 export const GENERAL_GROUP = 'general';
-export const MAX_BUTTON_GROUPS = 20;
+export const MAX_BUTTON_GROUPS = 50;
+export const profileGroupsPreference = 'manusterm.profileButtonGroups';
+
+/** Button group name selected automatically when a saved profile opens, keyed by profile id. */
+export function readProfileGroups(): Record<number, string> {
+  const value = record(readPreference(profileGroupsPreference));
+  if (!value) return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([id, name]) =>
+    /^\d{1,9}$/.test(id) && typeof name === 'string' && name.trim() ? [[Number(id), name.trim().slice(0, 48)]] : []));
+}
 
 export function readButtonGroups(): ButtonGroup[] {
   const data = readPreference('manusterm.buttonGroups');

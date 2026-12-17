@@ -98,6 +98,20 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .tab-main span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab.is-active .tab-main { color: var(--ink); }
 .tab-close { margin-right: 3px; width: 25px; height: 25px; }
+.tab-main { display: flex; align-items: center; gap: 6px; }
+.tab-main .panel-indicator { margin-left: 2px; }
+.tab-renaming { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.tab-rename { width: 140px; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 4px;
+  color: var(--ink); background: var(--surface); font: inherit; }
+.terminal-panel-title .tab-rename { flex: 1; width: auto; }
+.securecrt-import { display: grid; gap: 14px; }
+.import-list { display: grid; gap: 4px; max-height: 220px; margin: 4px 0; padding: 0; overflow: auto; list-style: none; }
+.import-list li { display: grid; gap: 2px; }
+.import-list .preference-check { align-items: baseline; gap: 8px; }
+.import-list small, .import-labels { color: var(--muted); }
+.import-labels { padding-left: 24px; overflow-wrap: anywhere; }
+.import-skipped small { overflow-wrap: anywhere; }
+.import-warning { color: var(--muted); font-style: italic; }
 .new-tab { margin: auto 1px auto 5px; }
 .shell-menu { display: flex; align-self: center; position: relative; margin-right: 6px; }
 .shell-menu summary { cursor: pointer; list-style: none; width: 25px; }

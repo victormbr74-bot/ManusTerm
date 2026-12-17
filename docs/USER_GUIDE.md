@@ -13,6 +13,17 @@
 - Selecione outra aba ou use **Dividir em colunas** ou **Dividir em linhas**. O app mostra um segundo terminal existente quando possível e abre o shell padrão quando necessário.
 - Em uma sessão SSH conectada, clique com o botão direito na guia ou abra o menu **Terminal** e selecione **Clonar sessão em nova guia**. O servidor abre um shell independente na mesma conexão autenticada. Cada guia pode ser fechada separadamente. O servidor precisa permitir mais de um canal na mesma conexão. [Protocolo de conexão SSH](https://www.rfc-editor.org/rfc/rfc4254.html)
 
+- Para renomear uma guia, dê um clique duplo no nome, pressione **F2** com a guia selecionada ou clique com o botão direito e escolha **Renomear guia**. **Enter** confirma e **Esc** cancela. Nos modos de mosaico e cascata, dê um clique duplo no título do painel. **Reconectar** mantém o nome escolhido.
+
+### Importar do SecureCRT
+
+Abra **Arquivo → Importar do SecureCRT…** ou o ícone de importação no painel **Sessões**.
+
+- **Botões**: selecione `ButtonBarV5.ini` ou `ButtonBarV3.ini` da pasta `VanDyke\Config`. Cada barra vira um grupo de botões com o mesmo nome; desmarque as barras que não quiser trazer. Botões **SEND** viram **Enviar string** com `\r`, `\p` e as quebras de linha convertidas. Botões **RUN** com `.vbs` ou `.py` viram ações de script; se o caminho usa `${VDS_USER_DATA_PATH}`, informe a pasta correspondente para gerar o caminho absoluto. Funções de menu e scripts de outros tipos aparecem como ignorados. Importar o mesmo arquivo de novo não duplica botões.
+- **Sessões**: selecione a pasta `Config\Sessions` para manter as subpastas, ou arquivos `.ini` avulsos. SSH2 e Telnet viram perfis com endereço, porta, usuário, emulação, linhas, colunas e histórico (limitado a 50.000 linhas). `Default.ini`, `__FolderData__.ini`, outros protocolos e perfis já existentes ficam de fora. Senhas salvas não são importadas.
+- Com **selecionar o grupo de botões definido no SecureCRT** marcado, abrir a sessão seleciona o grupo da barra configurada nela (`User Button Bar Name`).
+- Os textos dos botões ficam sem criptografia nas preferências, como no SecureCRT. Use a opção que ignora botões com "senha" ou "password" no nome se não quiser trazê-los.
+
 ## Ferramentas
 
 ### Mapas de teclado, biblioteca e sessões

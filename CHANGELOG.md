@@ -1,5 +1,12 @@
 # Histórico
 
+## Não publicado
+
+- Guias e painéis podem ser renomeados por clique duplo, F2 ou menu de contexto; o nome é mantido ao reconectar.
+- Importação de barras de botões do SecureCRT (`ButtonBarV3.ini`/`ButtonBarV5.ini`) como grupos, com resolução de `${VDS_USER_DATA_PATH}` para scripts.
+- Importação de sessões SSH2 e Telnet do SecureCRT (`Config\Sessions\*.ini`) com pastas, terminal e vínculo com o grupo de botões.
+- Limites ampliados para 300 botões personalizados e 50 grupos.
+
 ## 0.1.1
 
 - Visual minimalista, com guias arredondadas e diálogo de autenticação simplificado.

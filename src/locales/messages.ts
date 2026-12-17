@@ -222,6 +222,7 @@ const errors: Record<string, [string, string]> = {
   serialSettings: ['A porta serial rejeitou os parâmetros escolhidos.', 'The serial port rejected the selected settings.'],
   serialIo: ['A comunicação com a porta serial foi interrompida.', 'Serial port communication was interrupted.'],
   sessionLog: ['Não foi possível gravar o log da sessão.', 'Could not write the session log.'],
+  secureCrtFolder: ['Não foi possível ler a pasta de sessões selecionada.', 'Could not read the selected sessions folder.'],
   portablePreferences: ['Não foi possível salvar as preferências da pasta portátil.', 'Could not save preferences in the portable folder.'],
   terminalBusy: ['O terminal está ocupado. Parte da entrada pode não ter sido enviada.', 'The terminal is busy. Some input may not have been delivered.'],
   sessionClosed: ['A sessão foi encerrada.', 'The session has ended.'],

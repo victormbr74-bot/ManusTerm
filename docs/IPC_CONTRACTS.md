@@ -20,6 +20,7 @@ A capability `main` autoriza apenas os comandos abaixo para a janela principal. 
 | `profiles_list` | Vazio | Lista de perfis |
 | `profile_save` | `profile` com id opcional | Perfil normalizado e id |
 | `profile_delete` | `id` | Vazio |
+| `securecrt_sessions_pick` | Vazio. Abre o seletor nativo de pasta | `{files:[{path,text}],limited}` com até 2000 `.ini` de 1 MiB (32 MiB no total, 16 níveis, sem seguir links) ou nulo se cancelado |
 | `transcript_save` | `transcript` UTF-8, máximo de 4 MiB | `true` salvo, `false` cancelado |
 
 `dimensions` aceita 2–1000 colunas e 2–500 linhas. `terminal_start` aceita `local` com `shell`, `ssh` com `endpoint`, `username`, `auth` e o tipo `term`, ou `telnet` com `endpoint` e `acknowledged`. O modo SSH pode ser `auto` ou `key` com caminho e senha da chave. Um perfil contém `terminal` com tipo, dimensões iniciais e o tamanho do histórico em linhas.

@@ -1,17 +1,19 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { version } from '../package.json';
 import { portablePreferenceError, storedPreference, storePreference } from './preference-storage';
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Clipboard, Columns2, Copy, CopyPlus, Download, FileCode, Folder, FolderPlus, FolderTree, Highlighter, Maximize2, Minimize2, Minus, Pencil, Plus, Search, Server, Settings, SquareSplitHorizontal, SquareSplitVertical, Terminal as TerminalIcon, TextCursorInput, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Clipboard, Columns2, Copy, CopyPlus, Download, FileCode, FileUp, Folder, FolderPlus, FolderTree, Highlighter, Maximize2, Minimize2, Minus, Pencil, Plus, Search, Server, Settings, SquareSplitHorizontal, SquareSplitVertical, Terminal as TerminalIcon, TextCursorInput, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
 import { Confirm, ConnectionDialog, Modal, SshDialog } from './components/Dialogs';
 import { SettingsDialog, ToolbarItemDialog, type SettingsSection } from './components/SettingsDialog';
 import { LibraryDialog, SerialDialog, SftpDialog, libraryPreference, readLibrary, type LibraryItem } from './components/WorkspaceDialogs';
 import type { TerminalActions } from './components/TerminalPane';
 import { errorMessage, messages, type Language, type Messages } from './locales/messages';
 import { workspaceMessages } from './locales/workspace';
+import { secureCrtMessages } from './locales/securecrt';
+import { SecureCrtImportDialog } from './components/SecureCrtImport';
 import { defaultSshTerminal, desktop, native, type Connection, type Profile, type SerialSettings, type Shell, type TerminalControl,
   type TerminalSettings } from './services/desktop';
 import { displayShortcut, GENERAL_GROUP, isScriptAction, MAX_BUTTON_GROUPS, MAX_CUSTOM_BUTTONS, pressedShortcut, readButtonGroups, readButtons,
-  readHighlights, readPreference, readServerSettings, readTerminalColors, readTerminalKeyboard, serverKey, terminalTheme, validKeepAlive,
+  profileGroupsPreference, readHighlights, readPreference, readProfileGroups, readServerSettings, readTerminalColors, readTerminalKeyboard, serverKey, terminalTheme, validKeepAlive,
   type BuiltinId, type Button, type ButtonAction, type KeepAlive, type ScriptKind, type ServerSettings, type Theme } from './preferences';
 import { parseSendString } from './send-string';
 import { runSessionScript } from './session-script';
@@ -27,12 +29,13 @@ type CustomButton = Extract<Button, { kind: 'text' }>;
 type ContextMenu = { x: number; y: number } &
   ({ kind: 'tab'; id: number } | { kind: 'toolbar'; buttonId?: string; trigger?: HTMLButtonElement });
 type Sheet = { type: 'connect' | 'profile'; profile?: Profile } | { type: 'settings'; section?: SettingsSection } |
-  { type: 'serial' | 'library' } | { type: 'sftp'; id: number; title: string } |
+  { type: 'serial' | 'library' | 'securecrt' } | { type: 'sftp'; id: number; title: string } |
   { type: 'toolbar'; mode: 'group' | 'button' | 'key'; button?: CustomButton } | { type: 'compare'; source: number; target: number } | { type: 'keepAlive'; id: number } | {
   type: 'confirm'; title: string; body: string; action: string; danger?: boolean; accept: () => void;
 };
 type FolderNode = { children: Map<string, FolderNode>; profiles: Profile[] };
 const folderNode = (): FolderNode => ({ children: new Map(), profiles: [] });
+const MAX_TAB_TITLE = 120;
 const TerminalPane = lazy(() => import('./components/TerminalPane').then(module => ({ default: module.TerminalPane })));
 
 function KeepAliveDialog({ m, value, persistent, close, save }: { m: Messages; value?: KeepAlive; persistent: boolean;
@@ -105,6 +108,7 @@ export default function App() {
   const [highlights, setHighlights] = useState(readHighlights);
   const [buttons, setButtons] = useState(() => readButtons(mac));
   const [groups, setGroups] = useState(readButtonGroups);
+  const [profileGroups, setProfileGroups] = useState(readProfileGroups);
   const [selectedGroup, setGroup] = useState(() => {
     const saved = readPreference('manusterm.buttonGroup');
     return typeof saved === 'string' ? saved : GENERAL_GROUP;
@@ -126,6 +130,8 @@ export default function App() {
   const [sidebar, setSidebar] = useState(true);
   const [menu, setMenu] = useState<Menu>();
   const [contextMenu, setContextMenu] = useState<ContextMenu>();
+  const [renaming, setRenaming] = useState<number>();
+  const renamingRef = useRef<number | undefined>(undefined);
   const [sheet, setSheet] = useState<Sheet>();
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<unknown>();
@@ -142,6 +148,7 @@ export default function App() {
   const terminalArea = useRef<HTMLDivElement>(null);
   const m = messages[language];
   const w = workspaceMessages[language];
+  const s = secureCrtMessages[language];
   const light = theme === 'light' || theme === 'system' && systemLight;
   const appearance = useMemo(() => terminalTheme(colors, light), [colors, light]);
   const activeTab = tabs.find(tab => tab.id === active);
@@ -191,6 +198,9 @@ export default function App() {
   useEffect(() => { storePreference('manusterm.buttons', JSON.stringify(buttons)); }, [buttons]);
   useEffect(() => { storePreference('manusterm.buttonGroups', JSON.stringify(groups)); }, [groups]);
   useEffect(() => { storePreference('manusterm.buttonGroup', JSON.stringify(group)); }, [group]);
+  useEffect(() => {
+    storePreference(profileGroupsPreference, Object.keys(profileGroups).length ? JSON.stringify(profileGroups) : null);
+  }, [profileGroups]);
   useEffect(() => { storePreference('manusterm.language', language); document.documentElement.lang = language; }, [language]);
   useEffect(() => {
     if (!native()) return;
@@ -256,17 +266,22 @@ export default function App() {
     setPending(false); setFormError(undefined); setSheet(next);
     if (!next && active !== undefined &&
       (sheet?.type === 'settings' || sheet?.type === 'toolbar' || sheet?.type === 'keepAlive' || sheet?.type === 'confirm' ||
-        sheet?.type === 'library' || sheet?.type === 'sftp')) {
+        sheet?.type === 'library' || sheet?.type === 'sftp' || sheet?.type === 'securecrt')) {
       requestAnimationFrame(() => actions.current.get(active)?.focus());
     }
   }
 
-  function openConnection(profile?: Profile) {
+  function openConnection(profile?: Profile, title?: string) {
     if (!requireDesktop()) return;
+    if (profile?.id != null) {
+      const linked = profileGroups[profile.id];
+      const target = linked === undefined ? undefined : groups.find(item => item.name === linked)?.id;
+      if (target) setGroup(target);
+    }
     if (profile?.protocol === 'ssh') {
       const terminal = profile.terminal ?? defaultSshTerminal;
       void connect({ protocol: 'ssh', endpoint: profile.endpoint, username: profile.username, auth: { method: 'auto' },
-        term: terminal.term }, profile.name, terminal, profile);
+        term: terminal.term }, title ?? profile.name, terminal, profile);
     } else {
       openSheet({ type: 'connect', profile });
     }
@@ -462,11 +477,48 @@ export default function App() {
     if (id === null) return;
     openSheet({ type: 'confirm', title: m.deleteTitle, body: m.deleteHelp, action: m.remove, danger: true, accept: () => {
       openSheet();
-      void desktop.delete(id).then(() => setProfiles(current => current.filter(item => item.id !== id))).catch(fail);
+      void desktop.delete(id).then(() => {
+        setProfiles(current => current.filter(item => item.id !== id));
+        setProfileGroups(current => {
+          if (!(id in current)) return current;
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+      }).catch(fail);
     } });
   }
 
+  function startRename(id: number) {
+    setContextMenu(undefined);
+    setMenu(undefined);
+    renamingRef.current = id;
+    setRenaming(id);
+  }
+
+  function finishRename(id: number, value?: string, refocus = false) {
+    if (renamingRef.current !== id) return;
+    renamingRef.current = undefined;
+    setRenaming(undefined);
+    const title = value?.replace(/[\p{Cc}]/gu, '').trim().slice(0, MAX_TAB_TITLE);
+    if (title) setTabs(current => current.map(tab => tab.id === id ? { ...tab, title } : tab));
+    // Only return focus after Enter or Escape: on blur the user already moved focus somewhere else.
+    if (refocus) requestAnimationFrame(() => actions.current.get(id)?.focus());
+  }
+
+  function renameInput(tab: Tab, className: string) {
+    return <input className={className} defaultValue={tab.title} maxLength={MAX_TAB_TITLE} autoFocus spellCheck={false}
+      aria-label={s.tabName} onFocus={event => event.currentTarget.select()}
+      onPointerDown={event => event.stopPropagation()} onDragStart={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); finishRename(tab.id, event.currentTarget.value, true); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishRename(tab.id, undefined, true); }
+      }}
+      onBlur={event => finishRename(tab.id, event.currentTarget.value)} />;
+  }
+
   function closeTab(id: number) {
+    if (renamingRef.current === id) { renamingRef.current = undefined; setRenaming(undefined); }
     setLogging(current => current.filter(item => item !== id));
     cancelSessionScript(id);
     const next = tabs.filter(tab => tab.id !== id);
@@ -707,7 +759,9 @@ export default function App() {
   }
   const menus: Record<Exclude<Menu, 'window'>, { label: string; run: () => void; disabled?: boolean; keys?: string }[]> = {
     file: [
-      menuCommand('quick'), menuCommand('newProfile'), menuCommand('export'),
+      menuCommand('quick'), menuCommand('newProfile'),
+      { label: s.importMenu, run: () => openSheet({ type: 'securecrt' }) },
+      menuCommand('export'),
       { label: w.sftp, disabled: inputUnavailable || activeTab?.protocol !== 'ssh' || !!activeTab.prompt,
         run: () => { if (activeTab) openSheet({ type: 'sftp', id: activeTab.id, title: activeTab.title }); } },
       { label: active !== undefined && logging.includes(active) ? w.logStop : w.logStart,
@@ -873,7 +927,10 @@ export default function App() {
         <button className="icon-button activity-settings" title={m.settings} aria-label={m.settings} onClick={openSettings}><Settings size={20} /></button>
       </nav>
       {sidebar && <aside className="sidebar" aria-label={m.workspaces}>
-        <div className="pane-header"><h2>{m.workspaces}</h2><button className="icon-button" aria-label={m.newSession} title={m.newSession} onClick={() => openProfile()}><Plus size={18} /></button></div>
+        <div className="pane-header"><h2>{m.workspaces}</h2>
+          <button className="icon-button" aria-label={s.importTitle} title={s.importTitle}
+            onClick={() => openSheet({ type: 'securecrt' })}><FileUp size={17} /></button>
+          <button className="icon-button" aria-label={m.newSession} title={m.newSession} onClick={() => openProfile()}><Plus size={18} /></button></div>
         <div className="sidebar-content">
           <label className="filter"><Search size={15} /><input type="search" aria-label={m.filter} placeholder={m.filter} value={filter} onChange={event => setFilter(event.target.value)} /></label>
           <button className="sidebar-local" onClick={() => void startLocal()}><TerminalIcon size={17} />{m.local}<Plus size={14} /></button>
@@ -889,7 +946,8 @@ export default function App() {
         <div className={arranged && tabs.length ? 'tabbar is-arranged' : 'tabbar'}>
           <div className="tabs" aria-label={m.terminal} hidden={arranged && tabs.length > 0}>
             {tabs.length === 0 && <div className="idle-tab"><TerminalIcon size={15} />{m.terminal}</div>}
-            {tabs.map(tab => <div key={tab.id} className={`tab ${tab.id === active ? 'is-active' : ''} ${visibleTabs.includes(tab.id) ? 'is-visible' : ''}`} draggable
+            {tabs.map(tab => <div key={tab.id} className={`tab ${tab.id === active ? 'is-active' : ''} ${visibleTabs.includes(tab.id) ? 'is-visible' : ''}`}
+              draggable={renaming !== tab.id}
               onContextMenu={event => { event.preventDefault(); setContextMenu({ kind: 'tab', id: tab.id, x: event.clientX, y: event.clientY }); }}
               onDragStart={event => { dragTab.current = tab.id; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/manusterm-tab', String(tab.id)); }}
               onDragEnd={() => { dragTab.current = undefined; }} onDragOver={event => { if (dragTab.current !== undefined) event.preventDefault(); }}
@@ -904,9 +962,15 @@ export default function App() {
                   return next;
                 });
               }}>
-              <button className="tab-main" aria-pressed={tab.id === active} title={tab.title} onClick={() => selectTab(tab.id)}>
+              {renaming === tab.id && !arranged ? <span className="tab-main tab-renaming">
+                {tab.protocol === 'local' ? <TerminalIcon size={15} /> : <Server size={15} />}{renameInput(tab, 'tab-rename')}
+              </span> : <button className="tab-main" aria-pressed={tab.id === active} title={`${tab.title} · ${s.renameHint}`}
+                onClick={() => selectTab(tab.id)} onDoubleClick={() => startRename(tab.id)}
+                onKeyDown={event => { if (event.key === 'F2') { event.preventDefault(); startRename(tab.id); } }}>
                 {tab.protocol === 'local' ? <TerminalIcon size={15} /> : <Server size={15} />}<span>{tab.title}</span>
-              </button><button className="icon-button tab-close" aria-label={`${m.closeTab} ${tab.title}`} onClick={() => closeTab(tab.id)}><X size={14} /></button>
+                <i className={`panel-indicator ${tab.ended ? 'ended' : tab.connecting ? 'connecting' : 'ready'}`}
+                  title={tab.ended ? m.disconnected : tab.connecting ? m.connecting : undefined} aria-hidden="true" />
+              </button>}<button className="icon-button tab-close" aria-label={`${m.closeTab} ${tab.title}`} onClick={() => closeTab(tab.id)}><X size={14} /></button>
             </div>)}
           </div>
           <button className="icon-button new-tab" title={m.local} aria-label={m.local} onClick={() => void startLocal()}><Plus size={18} /></button>
@@ -938,12 +1002,15 @@ export default function App() {
                 '--pane-layer': isActive ? paneOrder.length + 1 : position + 1,
               } as CSSProperties}>
               {paneHeaders && <div className="terminal-panel-header">
-                <button type="button" className="terminal-panel-title" aria-pressed={isActive} title={tab.title}
-                  onClick={() => selectTab(tab.id)}
+                {renaming === tab.id && arranged ? <span className="terminal-panel-title">
+                  <i className={`panel-indicator ${tab.ended ? 'ended' : tab.connecting ? 'connecting' : 'ready'}`} aria-hidden="true" />
+                  {renameInput(tab, 'tab-rename')}
+                </span> : <button type="button" className="terminal-panel-title" aria-pressed={isActive} title={tab.title}
+                  onClick={() => selectTab(tab.id)} onDoubleClick={() => { if (arranged) startRename(tab.id); }}
                   onContextMenu={event => { event.preventDefault(); setContextMenu({ kind: 'tab', id: tab.id, x: event.clientX, y: event.clientY }); }}>
                   <i className={`panel-indicator ${tab.ended ? 'ended' : tab.connecting ? 'connecting' : 'ready'}`} aria-hidden="true" />
                   <span>{tab.title}</span>
-                </button>
+                </button>}
                 {arranged && <button type="button" className="icon-button panel-control" title={m.minimizePane}
                   aria-label={`${m.minimizePane} ${tab.title}`} disabled={paneOrder.length < 2} onClick={() => minimizePane(tab.id)}><Minus size={13} /></button>}
                 <button type="button" className="icon-button panel-control" title={isMaximized ? m.restorePane : m.maximizePane}
@@ -957,7 +1024,7 @@ export default function App() {
                 if (tab.script) void startScript(tab.script.kind, tab.script.path, tab.title);
                 else if (tab.serial) void connectSerial(tab.serial);
                 else if (tab.protocol === 'local') void startLocal(tab.shell);
-                else openConnection(tab.profile);
+                else openConnection(tab.profile, tab.title);
               }}>{tab.script ? m.runAgain : m.reconnect}</button></div>}
               <Suspense fallback={<div className="ended-strip" role="status">{m.connecting}</div>}>
                 <TerminalPane id={tab.id} title={tab.title} visible={visibleTabs.includes(tab.id)} focused={active === tab.id}
@@ -1003,7 +1070,8 @@ export default function App() {
     </footer>
 
     {contextMenu?.kind === 'tab' && contextTab && <div className="menu-list tab-context" ref={contextMenuRef} aria-label={m.tabActions}
-      style={{ left: Math.max(4, Math.min(contextMenu.x, window.innerWidth - 235)), top: Math.max(4, Math.min(contextMenu.y, window.innerHeight - 106)) }}>
+      style={{ left: Math.max(4, Math.min(contextMenu.x, window.innerWidth - 235)), top: Math.max(4, Math.min(contextMenu.y, window.innerHeight - 140)) }}>
+      <button onClick={() => startRename(contextTab.id)}>{s.renameTab}</button>
       <button disabled={!canClone(contextTab)} onClick={() => { setContextMenu(undefined); void cloneTab(contextTab); }}>{m.cloneTab}</button>
       <button disabled={!canCompare(contextTab)} onClick={() => { setContextMenu(undefined); openComparison(contextTab); }}>{m.compareText}</button>
       <button onClick={() => { setContextMenu(undefined); closeTab(contextTab.id); }}>{m.closeTab}</button>
@@ -1029,7 +1097,13 @@ export default function App() {
     {sheet?.type === 'confirm' && <Confirm {...sheet} close={() => openSheet()} m={m} />}
     {sheet?.type === 'serial' && <SerialDialog language={language} close={() => openSheet()}
       connect={settings => void connectSerial(settings, true)} pending={pending} error={formError ? errorMessage(formError, language) : ''} />}
-    {sheet?.type === 'sftp' && <SftpDialog language={language} id={sheet.id} title={sheet.title} close={() => openSheet()} />}
+    {sheet?.type === 'securecrt' && <SecureCrtImportDialog language={language} close={() => openSheet()}
+      buttons={buttons} groups={groups} setToolbar={(nextButtons, nextGroups) => { setButtons(nextButtons); setGroups(nextGroups); }}
+      profiles={profiles} saveProfile={desktop.save}
+      savedProfiles={saved => setProfiles(current => [...current.filter(item => !saved.some(entry => entry.id === item.id)), ...saved]
+        .sort((first, second) => first.folder.localeCompare(second.folder) || first.name.localeCompare(second.name)))}
+      linkProfileGroups={links => setProfileGroups(current => ({ ...current, ...links }))} />}
+    {sheet?.type === 'sftp' &&<SftpDialog language={language} id={sheet.id} title={sheet.title} close={() => openSheet()} />}
     {sheet?.type === 'library' && <LibraryDialog language={language} items={library} target={activeTab?.title} close={() => openSheet()}
       save={item => setLibrary(current => current.some(existing => existing.id === item.id)
         ? current.map(existing => existing.id === item.id ? item : existing) : [item, ...current])}

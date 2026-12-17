@@ -33,6 +33,7 @@ fn main() {
         "profile_save",
         "profile_delete",
         "transcript_save",
+        "securecrt_sessions_pick",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

@@ -55,6 +55,8 @@ export const desktop = {
   profiles: () => invoke<Profile[]>('profiles_list'),
   save: (profile: Profile) => invoke<Profile>('profile_save', { profile }),
   delete: (id: number) => invoke<void>('profile_delete', { id }),
+  pickSecureCrtSessions: () =>
+    invoke<{ files: { path: string; text: string }[]; limited: boolean } | null>('securecrt_sessions_pick'),
   export: (transcript: string) => invoke<boolean>('transcript_save', { transcript }),
   openComparison: (title: string, value: Comparison) => invoke<void>('comparison_open', { title, light: value.light, snapshot: JSON.stringify(value) }),
   readComparison: async () => {

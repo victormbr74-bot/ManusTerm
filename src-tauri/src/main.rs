@@ -4,6 +4,7 @@ mod comparison;
 mod database;
 mod domain;
 mod portable_preferences;
+mod securecrt;
 mod protocols;
 mod session;
 mod session_log;
@@ -432,7 +433,8 @@ fn main() {
             profiles_list,
             profile_save,
             profile_delete,
-            transcript_save
+            transcript_save,
+            securecrt::securecrt_sessions_pick
         ])
         .run(context)
         .expect("could not start ManusTerm");
