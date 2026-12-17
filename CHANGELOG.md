@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.2
 
 - Guias e painéis podem ser renomeados por clique duplo, F2 ou menu de contexto; o nome é mantido ao reconectar.
 - Importação de barras de botões do SecureCRT (`ButtonBarV3.ini`/`ButtonBarV5.ini`) como grupos, com resolução de `${VDS_USER_DATA_PATH}` para scripts.

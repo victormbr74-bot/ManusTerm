@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -161,3 +162,35 @@ jobs:
           name: manusterm-${{ matrix.target }}
           path: artifacts/
           if-no-files-found: error
+
+  # Publishes the tested packages when a version tag (v*) is pushed. Runs only after every validation job passes.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [audit, portable-windows, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: downloaded
+      - name: Collect packages
+        shell: bash
+        run: |
+          mkdir -p release
+          find downloaded -type f \( -name '*.zip' -o -name '*.exe' -o -name '*.msi' -o -name '*.dmg' \) \
+            -exec cp -n {} release/ \;
+          ls -l release
+          test -n "$(ls release)"
+          (cd release && sha256sum * > SHA256SUMS.txt)
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes=$(awk '/^## /{if(found)exit} $0=="## '"${TAG#v}"'"{found=1;next} found' CHANGELOG.md 2>/dev/null || true)
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "ManusTerm ${TAG#v}" \
+            --notes "${notes:-Pacotes do ManusTerm ${TAG#v}.}"
