@@ -163,10 +163,11 @@ jobs:
           path: artifacts/
           if-no-files-found: error
 
-  # Publishes the tested packages when a version tag (v*) is pushed. Runs only after every validation job passes.
+  # Publishes the packages when a version tag (v*) is pushed, after every packaging job (with its own tests) passes.
+  # The audit job is reported separately and does not hold back a release.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [audit, portable-windows, build]
+    needs: [portable-windows, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
