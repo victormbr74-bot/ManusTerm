@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.3
 
 - Mapeamentos de teclado importados de arquivos `.key` do SecureCRT podem ser editados, excluídos e adicionados nas configurações de teclado, com busca e captura da tecla. Também é possível criar um mapa vazio.
 
