@@ -4,7 +4,7 @@ import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon, type ISearchOptions, type ISearchResultChangeEvent } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
-import { desktop, type TerminalControl, type TerminalSettings } from '../services/desktop';
+import { DEFAULT_SCROLLBACK, desktop, type TerminalControl, type TerminalSettings } from '../services/desktop';
 import type { Messages } from '../locales/messages';
 import type { HighlightRule, KeepAlive, ServerBackspace, TerminalKeyboard } from '../preferences';
 import { highlightTerminal } from './terminal-highlights';
@@ -12,6 +12,7 @@ import { parseSendString, type SendStep } from '../send-string';
 import { captureTerminal, type TerminalSnapshot } from '../comparison/snapshot';
 import { TerminalOutput } from '../terminal-output';
 import { mappedKey, type KeyMap, type MappedAction } from '../keymap';
+import { mascotSignal } from '../mascot';
 
 type TerminalInput = SendStep | { kind: 'telnetErase' };
 
@@ -110,7 +111,7 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
   const [matched, setMatched] = useState(true);
   const [invalidRegex, setInvalidRegex] = useState(false);
   const [results, setResults] = useState<ISearchResultChangeEvent>();
-  const { cols = 80, rows = 24, scrollback = 4000 } = terminalSettings ?? {};
+  const { cols = 80, rows = 24, scrollback = DEFAULT_SCROLLBACK } = terminalSettings ?? {};
 
   useEffect(() => {
     const host = shell.current;
@@ -250,6 +251,7 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       }
       queue.push(...steps);
       queuedCost += cost;
+      mascotSignal('activity');
       lastInput = performance.now();
       scheduleFlush();
     }
@@ -263,6 +265,7 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       } else enqueue([value]);
     });
     const resize = model.onResize(dimensions => { queuedSize = dimensions; scheduleFlush(); });
+    const bell = model.onBell(() => mascotSignal('surprised'));
     const observer = new ResizeObserver(() => {
       if (host.clientWidth > 35 && host.clientHeight > 35) fit.fit();
     });
@@ -314,6 +317,7 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
             return;
           }
           parsingOutput = true;
+          mascotSignal('activity');
           await new Promise<void>(resolve => model.write(message.subarray(1), resolve));
           parsingOutput = false;
           const plainText = output.push(message.subarray(1));
@@ -348,7 +352,7 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       clearHighlights.current?.();
       clearHighlights.current = undefined;
       for (const mode of keyModes) mode.dispose();
-      clipboardGuard.dispose(); linkGuard.dispose(); input.dispose(); resize.dispose(); resultsSubscription.dispose(); model.dispose();
+      clipboardGuard.dispose(); linkGuard.dispose(); input.dispose(); resize.dispose(); bell.dispose(); resultsSubscription.dispose(); model.dispose();
       terminal.current = null;
       searchAddon.current = null;
     };

@@ -1,5 +1,11 @@
 # Histórico
 
+## Não publicado
+
+- Histórico do terminal ampliado: até 200.000 linhas (antes 50.000), com 100.000 como padrão para o terminal local e novos perfis. Sessões importadas do SecureCRT mantêm o tamanho original, como 128.000.
+- Robô animado ao lado do botão de nova guia: mexe os olhos, dorme sem atividade e reage feliz (conexão pronta), triste (sessão encerrada), com raiva (erro) e surpreso (sino do terminal ou pergunta do servidor). Um clique mostra as reações.
+- O menu de shells ao lado do + abre alinhado à direita e não sai mais da tela.
+
 ## 0.1.3
 
 - Mapeamentos de teclado importados de arquivos `.key` do SecureCRT podem ser editados, excluídos e adicionados nas configurações de teclado, com busca e captura da tecla. Também é possível criar um mapa vazio.

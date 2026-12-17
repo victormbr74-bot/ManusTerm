@@ -121,8 +121,47 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
   font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .keymap-editor { margin: 4px 0; }
 .new-tab { margin: auto 1px auto 5px; }
+.mascot { --mascot-eye: var(--canvas); align-self: center; display: grid; place-items: center; width: 34px; height: 34px;
+  margin-left: 4px; padding: 0; border: none; border-radius: 8px; background: transparent; color: var(--ink); }
+.mascot:hover { background: var(--surface); }
+.mascot svg { overflow: visible; }
+.mascot-head, .mascot-bulb { fill: currentColor; }
+.mascot-antenna { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.mascot-eye, .mascot-mouth, .mascot-tear { fill: var(--mascot-eye); }
+.mascot-pupil { fill: currentColor; }
+.mascot-eye-lines path, .mascot-lines path { fill: none; stroke: var(--mascot-eye); stroke-width: 1.7; stroke-linecap: round; }
+.mascot-body, .mascot-eyes, .mascot-pupil { transform-box: fill-box; transform-origin: center; }
+.mascot-awake .mascot-pupil { animation: mascot-look 6s ease-in-out infinite; }
+.mascot-awake .mascot-eyes { animation: mascot-blink 4.5s infinite; }
+.mascot-awake .mascot-bulb { animation: mascot-bulb 3s ease-in-out infinite; }
+.mascot-sleeping .mascot-body { animation: mascot-breathe 3.6s ease-in-out infinite; }
+.mascot-sleeping { color: var(--quiet); }
+.mascot-zzz text { fill: var(--quiet); font: 700 7px sans-serif; animation: mascot-z 2.8s ease-in-out infinite; }
+.mascot-zzz text + text { font-size: 5px; animation-delay: 1.4s; }
+.mascot-happy { color: var(--success); }
+.mascot-happy .mascot-body { animation: mascot-bounce .55s ease-in-out 3; }
+.mascot-sad { color: var(--accent); }
+.mascot-sad .mascot-body { transform: translateY(1.5px) rotate(-6deg); transition: transform .3s; }
+.mascot-tear { animation: mascot-tear 1.3s ease-in infinite; }
+.mascot-angry { color: var(--danger); }
+.mascot-angry .mascot-body { animation: mascot-shake .12s linear 8; }
+.mascot-surprised { color: var(--alert); }
+.mascot-surprised .mascot-body { animation: mascot-jump .5s ease-out; }
+@keyframes mascot-look { 0%, 20%, 100% { transform: translateX(0); } 30%, 45% { transform: translateX(-1.4px); }
+  55%, 70% { transform: translateX(1.4px); } 80% { transform: translate(0, -1px); } }
+@keyframes mascot-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+@keyframes mascot-bulb { 50% { opacity: .55; } }
+@keyframes mascot-breathe { 50% { transform: translateY(1px) scale(.97); } }
+@keyframes mascot-z { 0% { opacity: 0; transform: translate(-3px, 4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(2px, -4px); } }
+@keyframes mascot-bounce { 50% { transform: translateY(-3px); } }
+@keyframes mascot-tear { 0% { opacity: 0; transform: translateY(-2px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(5px); } }
+@keyframes mascot-shake { 25% { transform: translateX(-1px) rotate(-3deg); } 75% { transform: translateX(1px) rotate(3deg); } }
+@keyframes mascot-jump { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-5px) scale(1.08); } 100% { transform: translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .mascot * { animation: none !important; transition: none !important; } }
 .shell-menu { display: flex; align-self: center; position: relative; margin-right: 6px; }
 .shell-menu summary { cursor: pointer; list-style: none; width: 25px; }
+/* The menu opens at the right edge of the window, so it is aligned to the right of its button to stay on screen. */
+.shell-menu .menu-list { left: auto; right: 0; max-width: calc(100vw - 16px); }
 .menu-list { position: absolute; top: calc(100% + 4px); left: 0; min-width: 125px; z-index: 4; display: grid; padding: 5px; border-radius: 7px; border: 1px solid var(--line); background: var(--chrome); }
 .menu-list button { justify-content: start; border: none; background: transparent; }
 .menu-list button:hover { background: var(--surface); }

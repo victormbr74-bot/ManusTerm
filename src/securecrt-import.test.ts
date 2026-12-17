@@ -82,7 +82,7 @@ describe('SecureCRT session import', () => {
     const result = parseSession(ssh, 'Config/Sessions/Core/Switches/192.0.2.20.ini');
     expect(result).toEqual({
       profile: { name: '192.0.2.20', folder: 'Core/Switches', protocol: 'ssh', username: 'operator',
-        endpoint: { host: '192.0.2.20', port: 22 }, terminal: { term: 'xterm-256color', cols: 78, rows: 42, scrollback: 50000 } },
+        endpoint: { host: '192.0.2.20', port: 22 }, terminal: { term: 'xterm-256color', cols: 78, rows: 42, scrollback: 128000 } },
       buttonGroup: 'Lab',
     });
   });

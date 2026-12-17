@@ -188,7 +188,7 @@ const errors: Record<string, [string, string]> = {
   scriptStart: ['Não foi possível iniciar o script local.', 'Could not start the local script.'],
   sshCloneUnavailable: ['Abra e autentique uma sessão SSH para poder cloná-la.', 'Open and authenticate an SSH session before cloning it.'],
   sshCloneChannel: ['O servidor recusou uma nova guia na mesma conexão SSH.', 'The server refused a new shell on the same SSH connection.'],
-  invalidScrollback: ['Informe de 0 a 50.000 linhas de histórico.', 'Enter a scrollback size from 0 to 50,000 lines.'],
+  invalidScrollback: ['Informe de 0 a 200.000 linhas de histórico.', 'Enter a scrollback size from 0 to 200,000 lines.'],
   invalidHost: ['Informe um endereço IPv4, IPv6 ou nome DNS válido.', 'Enter a valid IPv4, IPv6 or DNS address.'],
   invalidPort: ['Informe uma porta entre 1 e 65535.', 'Enter a port between 1 and 65535.'],
   invalidName: ['Informe um nome de perfil válido.', 'Enter a valid profile name.'],

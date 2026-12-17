@@ -98,10 +98,14 @@ impl Default for TerminalSettings {
             term: TerminalType::default(),
             cols: 80,
             rows: 24,
-            scrollback: 500,
+            scrollback: DEFAULT_SCROLLBACK,
         }
     }
 }
+
+/// Scrollback limits in lines, matching `MAX_SCROLLBACK` and `DEFAULT_SCROLLBACK` in the web view.
+pub const MAX_SCROLLBACK: u32 = 200_000;
+pub const DEFAULT_SCROLLBACK: u32 = 100_000;
 
 impl TerminalSettings {
     fn validate(self) -> AppResult<()> {
@@ -110,7 +114,7 @@ impl TerminalSettings {
             rows: self.rows,
         }
         .validate()?;
-        if self.scrollback > 50000 {
+        if self.scrollback > MAX_SCROLLBACK {
             return Err("invalidScrollback".into());
         }
         Ok(())

@@ -5,7 +5,10 @@ export type Endpoint = { host: string; port: number };
 export type Dimensions = { cols: number; rows: number };
 export type TerminalType = 'xterm-256color' | 'xterm' | 'vt100';
 export type TerminalSettings = Dimensions & { term: TerminalType; scrollback: number };
-export const defaultSshTerminal: TerminalSettings = { term: 'xterm-256color', cols: 80, rows: 24, scrollback: 500 };
+/** Scrollback limits, in lines. SecureCRT allows up to 128,000. Each line held costs memory, so the maximum stays bounded. */
+export const MAX_SCROLLBACK = 200_000;
+export const DEFAULT_SCROLLBACK = 100_000;
+export const defaultSshTerminal: TerminalSettings = { term: 'xterm-256color', cols: 80, rows: 24, scrollback: DEFAULT_SCROLLBACK };
 export type Shell = 'default' | 'cmd' | 'wsl' | 'bash';
 export type Protocol = 'ssh' | 'telnet';
 export type Auth = { method: 'auto' } | { method: 'key'; path: string; passphrase: string };

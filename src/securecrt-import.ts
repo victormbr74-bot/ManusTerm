@@ -1,4 +1,4 @@
-import type { Profile, TerminalSettings, TerminalType } from './services/desktop';
+import { DEFAULT_SCROLLBACK, MAX_SCROLLBACK, type Profile, type TerminalSettings, type TerminalType } from './services/desktop';
 import { GENERAL_GROUP, MAX_BUTTON_GROUPS, MAX_CUSTOM_BUTTONS, type Button, type ButtonAction, type ButtonGroup } from './preferences';
 
 /** Import helpers for SecureCRT configuration files (ButtonBarV3/V5.ini and Sessions/*.ini). */
@@ -171,7 +171,7 @@ export function parseSession(source: string, path: string): SessionImport | Sess
     term: terminalType(fields.get('Emulation'), fields.get('Enable Xterm-256color') === '1'),
     cols: clamp(Number(fields.get('Cols')), 2, 1000, 80),
     rows: clamp(Number(fields.get('Rows')), 2, 500, 24),
-    scrollback: clamp(Number(fields.get('Scrollback')), 0, 50000, 500),
+    scrollback: clamp(Number(fields.get('Scrollback')), 0, MAX_SCROLLBACK, DEFAULT_SCROLLBACK),
   };
   const bar = fields.get('User Button Bar Name')?.trim();
   return {

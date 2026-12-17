@@ -821,7 +821,7 @@ test('opens a saved SSH tab before prompting for server credentials', async ({ p
   await expect(quick.getByLabel('Tipo de terminal')).toHaveValue('xterm-256color');
   await expect(quick.getByLabel('Linhas iniciais')).toHaveValue('24');
   await expect(quick.getByLabel('Colunas iniciais')).toHaveValue('80');
-  await expect(quick.getByLabel('Linhas de histórico')).toHaveValue('500');
+  await expect(quick.getByLabel('Linhas de histórico')).toHaveValue('100000');
   await quick.getByText('Algoritmos SSH2', { exact: true }).click();
   await expect(quick.getByText('aes128-gcm@openssh.com')).toBeVisible();
   await quick.getByRole('button', { name: 'Cancelar' }).click();

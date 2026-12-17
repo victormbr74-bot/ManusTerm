@@ -10,6 +10,8 @@ import { errorMessage, messages, type Language, type Messages } from './locales/
 import { workspaceMessages } from './locales/workspace';
 import { secureCrtMessages } from './locales/securecrt';
 import { SecureCrtImportDialog } from './components/SecureCrtImport';
+import { Mascot } from './components/Mascot';
+import { mascotSignal } from './mascot';
 import { defaultSshTerminal, desktop, native, type Connection, type Profile, type SerialSettings, type Shell, type TerminalControl,
   type TerminalSettings } from './services/desktop';
 import { displayShortcut, GENERAL_GROUP, isScriptAction, MAX_BUTTON_GROUPS, MAX_CUSTOM_BUTTONS, pressedShortcut, readButtonGroups, readButtons,
@@ -254,7 +256,7 @@ export default function App() {
   }, [contextMenu]);
 
   function inform(text: string, error = false) { setNotice({ text, error }); }
-  function fail(error: unknown) { inform(errorMessage(error, language), true); }
+  function fail(error: unknown) { mascotSignal('angry'); inform(errorMessage(error, language), true); }
   function requireDesktop() {
     if (!native()) { inform(m.desktopRequired, true); return false; }
     return true;
@@ -596,9 +598,12 @@ export default function App() {
     cancelSessionScript(id);
     setTabs(current => current.map(tab => tab.id === id ? { ...tab, ended: true, connecting: false, prompt: undefined } : tab));
     if (error) fail(error);
+    else mascotSignal('sad');
   }
 
   function terminalControl(id: number, control: TerminalControl) {
+    // A finished connection makes the robot happy; a question from the server (host key, password) surprises it.
+    mascotSignal(control.kind === 'ready' ? 'happy' : 'surprised');
     setTabs(current => current.map(tab => tab.id !== id ? tab : control.kind === 'ready'
       ? { ...tab, connecting: false, prompt: undefined }
       : { ...tab, prompt: control }));
@@ -973,6 +978,7 @@ export default function App() {
               </button>}<button className="icon-button tab-close" aria-label={`${m.closeTab} ${tab.title}`} onClick={() => closeTab(tab.id)}><X size={14} /></button>
             </div>)}
           </div>
+          <Mascot label={w.mascot} moods={w.mascotMoods} />
           <button className="icon-button new-tab" title={m.local} aria-label={m.local} onClick={() => void startLocal()}><Plus size={18} /></button>
           <details className="shell-menu"><summary className="icon-button" aria-label={m.menu} title={m.local}><ChevronDown size={14} /></summary>
             <div className="menu-list">{(windows ? ['default', 'cmd', 'wsl'] : ['default', 'bash']).map(shell =>

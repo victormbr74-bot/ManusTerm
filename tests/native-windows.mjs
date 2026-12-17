@@ -167,7 +167,7 @@ try {
   if (sshPort) {
     await dialog.getByLabel('Porta', { exact: true }).fill(sshPort);
     await dialog.getByText('Emulação', { exact: true }).click();
-    await expect(dialog.getByLabel('Linhas de histórico')).toHaveValue('500');
+    await expect(dialog.getByLabel('Linhas de histórico')).toHaveValue('100000');
     await dialog.getByLabel('Tipo de terminal').selectOption(sshTerm);
     if (sshTerm === 'vt100') {
       await dialog.getByLabel('Colunas iniciais').fill('132');

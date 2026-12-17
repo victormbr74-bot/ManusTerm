@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Fingerprint, TriangleAlert, X } from 'lucide-react';
-import { defaultSshTerminal, desktop, type Connection, type Profile, type Protocol, type SshAlgorithms,
+import { defaultSshTerminal, desktop, MAX_SCROLLBACK, type Connection, type Profile, type Protocol, type SshAlgorithms,
   type SshPrompt, type TerminalSettings, type TerminalType } from '../services/desktop';
 import type { Messages } from '../locales/messages';
 
@@ -156,7 +156,7 @@ export function ConnectionDialog({ initial, editing, m, close, error, pending, c
                 <label>{m.terminalRows}<input name="terminalRows" type="number" min="2" max="500" required defaultValue={terminalDefaults.rows} /></label>
                 <label>{m.terminalColumns}<input name="terminalColumns" type="number" min="2" max="1000" required defaultValue={terminalDefaults.cols} /></label>
               </div>
-              <label>{m.terminalScrollback}<input name="terminalScrollback" type="number" min="0" max="50000" required defaultValue={terminalDefaults.scrollback} /></label>
+              <label>{m.terminalScrollback}<input name="terminalScrollback" type="number" min="0" max={MAX_SCROLLBACK} required defaultValue={terminalDefaults.scrollback} /></label>
               <p>{m.terminalResizeHelp}</p>
             </div>
           </details>
