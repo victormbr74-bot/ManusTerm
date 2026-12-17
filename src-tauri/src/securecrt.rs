@@ -63,7 +63,7 @@ pub fn read_folder(root: &Path) -> IniFolder {
     let mut total = 0;
     let mut pending = vec![(root.to_path_buf(), prefix, 0)];
     while let Some((directory, relative, depth)) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
+        let Ok(entries) = std::fs::read_dir(directory) else {
             continue;
         };
         let mut entries: Vec<_> = entries.flatten().collect();
