@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.4
 
 - Histórico do terminal ampliado: até 200.000 linhas (antes 50.000), com 100.000 como padrão para o terminal local e novos perfis. Sessões importadas do SecureCRT mantêm o tamanho original, como 128.000.
 - Robô animado ao lado do botão de nova guia: mexe os olhos, dorme sem atividade e reage feliz (conexão pronta), triste (sessão encerrada), com raiva (erro) e surpreso (sino do terminal ou pergunta do servidor). Um clique mostra as reações.
