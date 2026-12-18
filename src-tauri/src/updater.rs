@@ -13,7 +13,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::Command,
-    sync::Mutex,
+    sync::{Mutex, OnceLock},
 };
 
 use serde::Serialize;
@@ -161,17 +161,159 @@ fn asset_name(edition: Edition, architecture: &str) -> Option<String> {
     }
 }
 
-fn curl() -> Command {
+fn system_root() -> PathBuf {
+    PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from("C:\\Windows")))
+}
+
+/// A proxy address as the system reports it, accepted only in a plain `http(s)://host:port` form.
+fn clean_proxy(value: &str) -> Option<String> {
+    let value = value.trim().trim_end_matches('/');
+    let rest = value
+        .strip_prefix("http://")
+        .or_else(|| value.strip_prefix("https://"))?;
+    let valid = !rest.is_empty()
+        && value.len() <= 255
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-_:[]".contains(c));
+    valid.then(|| value.to_owned())
+}
+
+/// The proxy `scutil --proxy` reports for HTTPS on macOS.
+fn proxy_from_scutil(output: &str) -> Option<String> {
+    let field = |name: &str| {
+        output.lines().find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            (key.trim() == name).then(|| value.trim().to_owned())
+        })
+    };
+    if field("HTTPSEnable")? != "1" {
+        return None;
+    }
+    clean_proxy(&format!(
+        "http://{}:{}",
+        field("HTTPSProxy")?,
+        field("HTTPSPort")?
+    ))
+}
+
+/// The proxy the browser would use for GitHub. On a company VPN this often comes from an automatic
+/// configuration script (PAC), which curl does not read, so Windows is asked through .NET, which resolves it.
+fn system_proxy() -> Option<String> {
+    static PROXY: OnceLock<Option<String>> = OnceLock::new();
+    PROXY
+        .get_or_init(|| {
+            let mut command = if cfg!(windows) {
+                let mut command = Command::new(
+                    system_root().join("System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+                );
+                command.args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "$u=[Uri]'https://api.github.com/'; $p=[System.Net.WebRequest]::GetSystemWebProxy().GetProxy($u); if ($p -and $p.AbsoluteUri -ne $u.AbsoluteUri) { $p.AbsoluteUri }",
+                ]);
+                command
+            } else if cfg!(target_os = "macos") {
+                let mut command = Command::new("/usr/sbin/scutil");
+                command.arg("--proxy");
+                command
+            } else {
+                return None;
+            };
+            hide_window(&mut command);
+            let output = command.output().ok()?;
+            let text = String::from_utf8_lossy(&output.stdout);
+            if cfg!(windows) {
+                clean_proxy(&text)
+            } else {
+                proxy_from_scutil(&text)
+            }
+        })
+        .clone()
+}
+
+/// One way of reaching GitHub: through the system proxy or directly, and on Windows with or without strict
+/// certificate revocation checks. Company networks that inspect HTTPS often sign with certificates whose
+/// revocation server cannot be reached; browsers carry on in that case, and so does curl with
+/// `--ssl-revoke-best-effort` (older curl builds reject the option, hence the variant without it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Route {
+    proxy: bool,
+    lenient_revocation: bool,
+}
+
+fn routes() -> Vec<Route> {
+    let mut routes = Vec::new();
+    let proxies: &[bool] = if system_proxy().is_some() {
+        &[true, false]
+    } else {
+        &[false]
+    };
+    let revocation: &[bool] = if cfg!(windows) {
+        &[false, true]
+    } else {
+        &[false]
+    };
+    for &proxy in proxies {
+        for &lenient_revocation in revocation {
+            routes.push(Route {
+                proxy,
+                lenient_revocation,
+            });
+        }
+    }
+    routes
+}
+
+/// The route that worked last, tried first next time.
+static WORKING_ROUTE: Mutex<Option<Route>> = Mutex::new(None);
+
+/// Runs curl with `configure`, trying each route until one succeeds. On failure the error is `code: detail`,
+/// where the detail is curl's own message, so the version window can show what the network refused.
+fn run_curl(code: &str, configure: impl Fn(&mut Command)) -> AppResult<std::process::Output> {
+    let mut order = routes();
+    if let Some(working) = WORKING_ROUTE.lock().ok().and_then(|route| *route) {
+        order.retain(|route| *route != working);
+        order.insert(0, working);
+    }
+    let mut detail = String::new();
+    for route in order {
+        let mut command = curl(route);
+        configure(&mut command);
+        let output = command.output().map_err(|_| format!("{code}: curl"))?;
+        if output.status.success() {
+            if let Ok(mut working) = WORKING_ROUTE.lock() {
+                *working = Some(route);
+            }
+            return Ok(output);
+        }
+        detail = String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or("curl")
+            .chars()
+            .take(240)
+            .collect();
+    }
+    Err(format!("{code}: {detail}"))
+}
+
+fn curl(route: Route) -> Command {
     let program = if cfg!(windows) {
-        PathBuf::from(
-            std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from("C:\\Windows")),
-        )
-        .join("System32")
-        .join("curl.exe")
+        system_root().join("System32").join("curl.exe")
     } else {
         PathBuf::from("/usr/bin/curl")
     };
     let mut command = Command::new(program);
+    if let (true, Some(proxy)) = (route.proxy, system_proxy()) {
+        // An empty user makes curl answer proxy authentication with the Windows login (NTLM or Kerberos).
+        command.args(["--proxy", &proxy, "--proxy-anyauth", "--proxy-user", ":"]);
+    }
+    if route.lenient_revocation {
+        command.arg("--ssl-revoke-best-effort");
+    }
     command.args([
         "--fail",
         "--silent",
@@ -208,18 +350,18 @@ fn fetch(url: &str, limit: u64, seconds: u32) -> AppResult<Vec<u8>> {
     } else {
         &[]
     };
-    let output = curl()
-        .args([
-            "--max-filesize",
-            &limit.to_string(),
-            "--max-time",
-            &seconds.to_string(),
-        ])
-        .args(accept)
-        .arg(url)
-        .output()
-        .map_err(|_| "updateCheck")?;
-    if !output.status.success() || output.stdout.len() as u64 > limit {
+    let output = run_curl("updateCheck", |command| {
+        command
+            .args([
+                "--max-filesize",
+                &limit.to_string(),
+                "--max-time",
+                &seconds.to_string(),
+            ])
+            .args(accept)
+            .arg(url);
+    })?;
+    if output.stdout.len() as u64 > limit {
         return Err("updateCheck".into());
     }
     Ok(output.stdout)
@@ -332,16 +474,13 @@ fn release_from_checksums(tag: &str, checksums: &str) -> AppResult<Release> {
 }
 
 fn release_without_api() -> AppResult<Release> {
-    let output = curl()
-        .args(["--max-time", "30", "--output"])
-        .arg(if cfg!(windows) { "NUL" } else { "/dev/null" })
-        .args(["--write-out", "%{url_effective}"])
-        .arg(format!("https://github.com/{REPOSITORY}/releases/latest"))
-        .output()
-        .map_err(|_| "updateCheck")?;
-    if !output.status.success() {
-        return Err("updateCheck".into());
-    }
+    let output = run_curl("updateCheck", |command| {
+        command
+            .args(["--max-time", "30", "--output"])
+            .arg(if cfg!(windows) { "NUL" } else { "/dev/null" })
+            .args(["--write-out", "%{url_effective}"])
+            .arg(format!("https://github.com/{REPOSITORY}/releases/latest"));
+    })?;
     let tag =
         tag_from_release_url(&String::from_utf8_lossy(&output.stdout)).ok_or("updateCheck")?;
     let checksums = fetch(
@@ -422,21 +561,24 @@ fn file_digest(path: &Path) -> AppResult<String> {
 /// Downloads the asset to `path` and keeps it only when its size and SHA-256 match the release.
 fn download(asset: &Asset, digest: &str, path: &Path) -> AppResult<()> {
     let _ = std::fs::remove_file(path);
-    let status = curl()
-        .args([
-            "--max-filesize",
-            &MAX_ASSET.to_string(),
-            "--max-time",
-            "1800",
-            "--output",
-        ])
-        .arg(path)
-        .arg(&asset.url)
-        .status()
-        .map_err(|_| "updateDownload")?;
+    run_curl("updateDownload", |command| {
+        command
+            .args([
+                "--max-filesize",
+                &MAX_ASSET.to_string(),
+                "--max-time",
+                "1800",
+                "--output",
+            ])
+            .arg(path)
+            .arg(&asset.url);
+    })
+    .inspect_err(|_| {
+        let _ = std::fs::remove_file(path);
+    })?;
     let size = std::fs::metadata(path).map(|metadata| metadata.len()).ok();
     let expected = asset.size.is_none_or(|expected| size == Some(expected));
-    if !status.success() || !expected || size.is_none_or(|size| size == 0) {
+    if !expected || size.is_none_or(|size| size == 0) {
         let _ = std::fs::remove_file(path);
         return Err("updateDownload".into());
     }
@@ -532,10 +674,7 @@ fn apply(staged: &Staged, relaunch: bool) -> AppResult<()> {
             replace_windows_executable(&executable()?, &staged.file, relaunch)
         }
         Edition::WindowsMsi => {
-            let system = PathBuf::from(
-                std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from("C:\\Windows")),
-            );
-            Command::new(system.join("System32").join("msiexec.exe"))
+            Command::new(system_root().join("System32").join("msiexec.exe"))
                 .arg("/i")
                 .arg(staged.file.as_os_str())
                 .arg("/passive")
@@ -741,6 +880,27 @@ mod tests {
             .collect();
         assert_eq!(names, ["ManusTerm-Setup-x64.exe"]);
         assert!(parse_release(br#"{"tag_name":"v0.2.0","draft":true,"assets":[]}"#).is_err());
+    }
+
+    #[test]
+    fn reads_the_system_proxy_safely() {
+        assert_eq!(
+            clean_proxy("http://proxy.empresa.local:8080/\r\n").as_deref(),
+            Some("http://proxy.empresa.local:8080")
+        );
+        assert_eq!(clean_proxy(""), None);
+        assert_eq!(clean_proxy("socks5://proxy:1080"), None);
+        assert_eq!(clean_proxy("http://proxy:8080 --output x"), None);
+        let scutil =
+            "<dictionary> {\n  HTTPSEnable : 1\n  HTTPSPort : 3128\n  HTTPSProxy : 10.0.0.5\n}";
+        assert_eq!(
+            proxy_from_scutil(scutil).as_deref(),
+            Some("http://10.0.0.5:3128")
+        );
+        assert_eq!(
+            proxy_from_scutil("<dictionary> {\n  HTTPSEnable : 0\n}"),
+            None
+        );
     }
 
     #[test]

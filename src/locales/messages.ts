@@ -255,6 +255,9 @@ export function errorMessage(error: unknown, language: Language) {
   if (error && typeof error === 'object' && 'scriptError' in error && typeof error.scriptError === 'string') {
     return error.scriptError.replace(/\s+/g, ' ').trim().slice(0, 500) || errors.scriptFailed[language === 'pt-BR' ? 0 : 1];
   }
-  const code = typeof error === 'string' ? error : '';
-  return errors[code]?.[language === 'pt-BR' ? 0 : 1] ?? messages[language].unsupported;
+  const text = typeof error === 'string' ? error : '';
+  // Update errors carry curl's own message after the code ("updateCheck: curl: (35) ..."), shown as a detail.
+  const [code, detail] = /^update[A-Za-z]+: /.test(text) ? [text.slice(0, text.indexOf(':')), text.slice(text.indexOf(':') + 2)] : [text, ''];
+  const message = errors[code]?.[language === 'pt-BR' ? 0 : 1] ?? messages[language].unsupported;
+  return detail ? `${message} ${language === 'pt-BR' ? 'Detalhe técnico' : 'Technical detail'}: ${detail.slice(0, 240)}` : message;
 }
