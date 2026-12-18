@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.6
 
 - Copiar ao selecionar: o texto selecionado no terminal vai direto para a área de transferência. O botão direito do mouse cola. As duas opções podem ser desligadas em Configurações → Teclado → Mouse no terminal, e os atalhos de teclado continuam funcionando.
 - Atualizações pelo GitHub: o ManusTerm avisa quando há versão nova, mostra as novidades e, se o usuário aceitar, baixa o pacote da mesma edição (portátil ou instalador, Windows ou macOS), confere o SHA-256 e atualiza. Também em Arquivo → Verificar atualizações…; a consulta ao iniciar pode ser desligada.

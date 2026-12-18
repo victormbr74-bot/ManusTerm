@@ -1,6 +1,6 @@
 [package]
 name = "manusterm"
-version = "0.1.5"
+version = "0.1.6"
 description = "ManusTerm desktop terminal"
 license = "MIT"
 edition = "2024"
