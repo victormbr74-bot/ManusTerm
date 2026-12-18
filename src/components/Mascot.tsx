@@ -3,6 +3,7 @@ import { clampToWindow, clickAction, COLOR_EVERY, gazeToward, mascotColors, masc
   onMascotSignal, randomSpot, SLEEP_AFTER, walkDuration, YAWN_BEFORE_SLEEP, type MascotMood, type MascotSignal, type MascotState,
   type Point, type Reaction } from '../mascot';
 import { storedPreference, storePreference } from '../preference-storage';
+import { eatCursor, Loot, pickPrank, pickVictim, PRANK_CHANCE, QUIET_BEFORE_PRANK } from '../mascot-pranks';
 
 const HIBERNATION_PREFERENCE = 'manusterm.mascotHibernating';
 /** Clicks closer than this count as one double or triple click. */
@@ -145,6 +146,9 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
   const drag = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean; started: number } | undefined>(undefined);
   const lastPointer = useRef(0);
   const lastCurious = useRef(0);
+  const lastKey = useRef(0);
+  const pointerAt = useRef<Point>(undefined);
+  const prank = useRef<{ loot?: Loot; release?: () => void; timer: number }>({ timer: 0 });
 
   const mood: MascotMood = hibernating ? 'hibernating' : mode === 'dragging' ? 'scared' : mascotMood(state, now, !!update, active);
   const live = useRef({ mode, pos, mood });
@@ -190,15 +194,101 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
       later(between(3500, 8000), goHome);
     }));
   }
-  const actions = useRef({ wander, goHome, react });
-  actions.current = { wander, goHome, react };
+  function endPrank() {
+    const current = prank.current;
+    window.clearTimeout(current.timer);
+    current.loot?.restore();
+    current.release?.();
+    prank.current = { timer: 0 };
+  }
+  function prankLater(delay: number, action: () => void) {
+    window.clearTimeout(prank.current.timer);
+    prank.current.timer = window.setTimeout(action, delay);
+  }
+  /** Leaves the slot like a walk does, then heads for `target`. */
+  function setOff(target: Point, arrived: () => void) {
+    const start = homePoint();
+    if (!start) return;
+    setDuration(0);
+    setPos(start);
+    setMode('leaving');
+    later(60, () => walkTo(target, 'walking', arrived));
+  }
+  /** Where the robot stands to grab an element: just below it, or above when it sits at the bottom. */
+  function beside(rect: DOMRect): Point {
+    const below = rect.bottom + 2 + SIZE <= window.innerHeight;
+    return clampToWindow({ x: rect.left + rect.width / 2 - SIZE / 2, y: below ? rect.bottom + 2 : rect.top - SIZE - 2 },
+      window.innerWidth, window.innerHeight, SIZE);
+  }
+  function prankScene() {
+    const kind = pickPrank(!!pointerAt.current);
+    if (kind === 'cursor' && pointerAt.current) {
+      const at = pointerAt.current;
+      setOff(clampToWindow({ x: at.x - SIZE / 2, y: at.y - SIZE / 2 }, window.innerWidth, window.innerHeight, SIZE), () => {
+        setMode('away');
+        react('laughing');
+        prank.current.release = eatCursor(() => {
+          prank.current.release = undefined;
+          react('happy');
+          later(900, goHome);
+        });
+      });
+      return;
+    }
+    const victim = pickVictim();
+    if (!victim) return;
+    setOff(beside(victim.getBoundingClientRect()), () => {
+      setMode('away');
+      // The window may have changed during the walk.
+      if (!victim.isConnected || getComputedStyle(victim).visibility === 'hidden' || document.querySelector('dialog[open]')) {
+        goHome();
+        return;
+      }
+      const loot = new Loot(victim);
+      prank.current.loot = loot;
+      if (kind === 'smash') {
+        react('angry');
+        loot.smash();
+        prankLater(2800, () => { endPrank(); react('laughing'); goHome(); });
+      } else if (kind === 'hide') {
+        react('wink');
+        loot.pocket(live.current.pos);
+        later(700, goHome);
+        prankLater(4500, () => { endPrank(); react('happy'); });
+      } else {
+        // Carried over its head to another corner, left there for a moment, then sent back.
+        react('proud');
+        const overHead = (point: Point) => ({ x: point.x + SIZE / 2 - loot.size.width / 2, y: point.y - loot.size.height + 4 });
+        loot.moveTo(overHead(live.current.pos), 250);
+        later(300, () => {
+          const target = randomSpot(window.innerWidth, window.innerHeight, SIZE);
+          loot.moveTo(overHead(target), walkDuration(live.current.pos, target));
+          walkTo(target, 'walking', () => {
+            setMode('away');
+            loot.moveTo({ x: target.x + SIZE + 4, y: target.y + SIZE - loot.size.height }, 300);
+            react('laughing');
+            prankLater(2600, () => {
+              loot.goBack();
+              prank.current = { timer: 0 };
+              goHome();
+            });
+          });
+        });
+      }
+    });
+  }
+  const actions = useRef({ wander, goHome, react, prankScene, endPrank });
+  actions.current = { wander, goHome, react, prankScene, endPrank };
 
   useEffect(() => onMascotSignal(signal => actions.current.react(signal)), []);
 
   // What keeps the robot awake is the user: keyboard, clicks, scrolling and mouse movement anywhere in the window
   // (the signal is throttled). Terminal output and keep-alive traffic do not count.
   useEffect(() => {
-    const busy = () => mascotSignal('activity');
+    const busy = (event: Event) => {
+      if (event.type === 'keydown') lastKey.current = Date.now();
+      mascotSignal('activity');
+    };
     const events = ['keydown', 'pointerdown', 'wheel', 'pointermove'] as const;
     events.forEach(name => window.addEventListener(name, busy, { passive: true, capture: true }));
     return () => events.forEach(name => window.removeEventListener(name, busy, { capture: true }));
@@ -215,7 +305,11 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => () => { window.clearTimeout(clicks.current.timer); window.clearTimeout(hintTimer.current); }, []);
+  useEffect(() => () => {
+    window.clearTimeout(clicks.current.timer);
+    window.clearTimeout(hintTimer.current);
+    actions.current.endPrank();
+  }, []);
 
   // A new update gets a celebration first; the alert stays afterwards until the user opens the version window.
   useEffect(() => {
@@ -244,6 +338,9 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
       const roll = Math.random();
       if (roll < WALK_CHANCE) actions.current.wander();
       else if (roll < WALK_CHANCE + WHIM_CHANCE) actions.current.react(pick(whims), false);
+      // Pranks only while the user is not typing and no dialog is open.
+      else if (roll < WALK_CHANCE + WHIM_CHANCE + PRANK_CHANCE && Date.now() - lastKey.current > QUIET_BEFORE_PRANK
+        && !document.querySelector('dialog[open]')) actions.current.prankScene();
     }, 5000);
     return () => window.clearInterval(timer);
   }, []);
@@ -254,6 +351,7 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
     let frame = 0;
     const follow = (event: globalThis.PointerEvent) => {
       lastPointer.current = Date.now();
+      pointerAt.current = { x: event.clientX, y: event.clientY };
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -310,6 +408,7 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
     if (!current.moved) {
       if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < 4) return;
       current.moved = true;
+      endPrank();
       current.started = Date.now();
       window.clearTimeout(moveTimer.current);
       setDuration(0);
@@ -343,6 +442,7 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
       counter.count = 0;
       if (action === 'hibernate') {
         const next = !hibernating;
+        if (next) endPrank();
         setHibernating(next);
         storePreference(HIBERNATION_PREFERENCE, next ? 'true' : null);
         setHint(undefined);

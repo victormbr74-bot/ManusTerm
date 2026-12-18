@@ -1,5 +1,9 @@
 # Histórico
 
+## Não publicado
+
+- O robô apronta de vez em quando: destrói, carrega para outro canto ou esconde um elemento da tela, ou come a seta do mouse. Tudo volta ao lugar quando a cena termina; a seta volta ao clicar ou digitar. Nunca durante a digitação, com janelas abertas ou hibernado.
+
 ## 0.1.10
 
 - Atualizações em redes com proxy por script automático (PAC), como a VPN corporativa: a consulta e o download passam a usar a mesma rede do navegador (WebView2), com o curl como alternativa, que agora também lê o PAC e tenta os proxies dele.

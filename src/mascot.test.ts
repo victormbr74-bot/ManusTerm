@@ -72,3 +72,13 @@ describe('tab bar robot', () => {
     expect(received).toEqual(['activity', 'surprised', 'activity']);
   });
 });
+
+describe('robot pranks', () => {
+  it('only eats the pointer when it knows where the pointer is, and stays rare', async () => {
+    const { pickPrank, PRANK_CHANCE } = await import('./mascot-pranks');
+    expect(pickPrank(true, () => 0)).toBe('cursor');
+    expect(pickPrank(false, () => 0)).toBe('smash');
+    expect(new Set([0, 0.34, 0.67, 0.99].map(value => pickPrank(false, () => value)))).toEqual(new Set(['smash', 'carry', 'hide']));
+    expect(PRANK_CHANCE).toBeLessThanOrEqual(0.03);
+  });
+});

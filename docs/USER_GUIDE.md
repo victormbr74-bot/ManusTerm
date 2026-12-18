@@ -110,6 +110,8 @@ O robô ao lado do **+** acompanha você: olha para o mouse, pisca e de vez em q
 - **Dois cliques**: ele hiberna, cinza e parado no lugar, até receber dois cliques de novo. A escolha fica salva.
 - **Três cliques**: ele pula de felicidade.
 
+De vez em quando, durante o trabalho (em média a cada alguns minutos, nunca enquanto você digita ou com uma janela aberta), ele apronta: pega um elemento da tela, como o logo, um menu, um botão da barra ou da lateral, e o destrói, leva para outro canto ou esconde; ou vai até a seta do mouse e a come. Nada é alterado de verdade: o elemento volta ao lugar ao fim da cena, e a seta volta sozinha em poucos segundos ou na hora, ao clicar ou digitar. Hibernado, ele não apronta.
+
 Ele tem 20 reações:
 
 - **Eventos do terminal**: feliz (conexão pronta), triste (sessão encerrada), com raiva (erro), surpreso (sino ou pergunta do servidor), pensando (consultando atualizações), chorando (atualização que falhou), empolgado e em alerta (nova versão disponível).
