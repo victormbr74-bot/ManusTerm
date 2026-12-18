@@ -12,7 +12,7 @@ import { secureCrtMessages } from './locales/securecrt';
 import { SecureCrtImportDialog } from './components/SecureCrtImport';
 import { Mascot } from './components/Mascot';
 import { mascotSignal } from './mascot';
-import { UpdateDialog } from './components/UpdateDialog';
+import { UpdateDialog, type UpdateTiming } from './components/UpdateDialog';
 import { updateMessages } from './locales/updates';
 import { defaultSshTerminal, desktop, native, type Connection, type Profile, type SerialSettings, type Shell, type TerminalControl,
   type TerminalSettings, type UpdateInfo } from './services/desktop';
@@ -33,7 +33,7 @@ type CustomButton = Extract<Button, { kind: 'text' }>;
 type ContextMenu = { x: number; y: number } &
   ({ kind: 'tab'; id: number } | { kind: 'toolbar'; buttonId?: string; trigger?: HTMLButtonElement });
 type Sheet = { type: 'connect' | 'profile'; profile?: Profile } | { type: 'settings'; section?: SettingsSection } |
-  { type: 'serial' | 'library' | 'securecrt' } | { type: 'sftp'; id: number; title: string } | { type: 'update'; info: UpdateInfo } |
+  { type: 'serial' | 'library' | 'securecrt' } | { type: 'sftp'; id: number; title: string } | { type: 'update'; info?: UpdateInfo; error?: unknown } |
   { type: 'toolbar'; mode: 'group' | 'button' | 'key'; button?: CustomButton } | { type: 'compare'; source: number; target: number } | { type: 'keepAlive'; id: number } | {
   type: 'confirm'; title: string; body: string; action: string; danger?: boolean; accept: () => void;
 };
@@ -108,6 +108,7 @@ export default function App() {
   const [updates, setUpdates] = useState(readUpdatePreferences);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo>();
   const [updateSeen, setUpdateSeen] = useState(false);
+  const [updateStaged, setUpdateStaged] = useState<string>();
   const [keyMap, setKeyMap] = useState(readKeyMap);
   const [library, setLibrary] = useState(readLibrary);
   const [logging, setLogging] = useState<number[]>([]);
@@ -293,8 +294,24 @@ export default function App() {
       const info = await desktop.checkUpdate();
       setAvailableUpdate(info.available ? info : undefined);
       setUpdateSeen(true);
+      setNotice(undefined);
       openSheet({ type: 'update', info });
-    } catch (error) { fail(error); }
+    } catch (error) {
+      // The window still opens, with the installed version and the reason, so the user can try again.
+      mascotSignal('confused');
+      setNotice(undefined);
+      openSheet({ type: 'update', error });
+    }
+  }
+  async function installUpdate(info: UpdateInfo, when: UpdateTiming) {
+    try {
+      await desktop.installUpdate(info.latest, when);
+    } catch (error) { mascotSignal('crying'); throw error; }
+    // "now" closes the app; "exit" leaves the sessions running and installs on close.
+    setUpdateStaged(info.latest);
+    mascotSignal('celebrating');
+    openSheet();
+    inform(u.stagedNote(info.latest));
   }
   function fail(error: unknown) { mascotSignal('angry'); inform(errorMessage(error, language), true); }
   function requireDesktop() {
@@ -1115,7 +1132,7 @@ export default function App() {
           {activeTab && <span>{activeTab.protocol === 'local' ? m.local : activeTab.protocol.toUpperCase()}
           {activeTab.protocol === 'ssh' && ` · ${activeTab.profile?.terminal?.term ?? defaultSshTerminal.term}`} · UTF-8</span>}<span>ManusTerm {version}</span>
           <button className={availableUpdate ? 'version-button has-update' : 'version-button'} onClick={() => void checkForUpdates()}
-            title={availableUpdate ? w.mascotUpdate(availableUpdate.latest) : w.versionButton}
+            title={updateStaged ? u.stagedButton(updateStaged) : availableUpdate ? w.mascotUpdate(availableUpdate.latest) : w.versionButton}
             aria-label={availableUpdate ? `${w.versionButton}: ${w.mascotUpdate(availableUpdate.latest)}` : w.versionButton}>
             <ArrowUpCircle size={13} /></button></div>
       </div>
@@ -1147,10 +1164,15 @@ export default function App() {
       m={m} close={() => closeTab(activeTab.id)} formatError={error => errorMessage(error, language)}
       respond={answers => respondToSsh(activeTab.id, activeTab.prompt!.round, answers)} />}
     {sheet?.type === 'confirm' && <Confirm {...sheet} close={() => openSheet()} m={m} />}
-    {sheet?.type === 'update' && <UpdateDialog language={language} info={sheet.info} auto={updates.auto}
+    {sheet?.type === 'update' && <UpdateDialog language={language} current={version} info={sheet.info} error={sheet.error}
+      staged={updateStaged} sessions={count > 0} auto={updates.auto}
       setAuto={auto => setUpdates(current => ({ ...current, auto }))} close={() => openSheet()}
-      skip={() => { setUpdates(current => ({ ...current, skipped: sheet.info.latest })); setAvailableUpdate(undefined); openSheet(); }}
-      install={() => desktop.installUpdate(sheet.info.latest).catch(error => { mascotSignal('crying'); throw error; })} />}
+      retry={() => void checkForUpdates(true)}
+      skip={() => {
+        if (sheet.info) { const skipped = sheet.info.latest; setUpdates(current => ({ ...current, skipped })); }
+        setAvailableUpdate(undefined); openSheet();
+      }}
+      install={when => sheet.info ? installUpdate(sheet.info, when) : Promise.resolve()} />}
     {sheet?.type === 'serial' && <SerialDialog language={language} close={() => openSheet()}
       connect={settings => void connectSerial(settings, true)} pending={pending} error={formError ? errorMessage(formError, language) : ''} />}
     {sheet?.type === 'securecrt' && <SecureCrtImportDialog language={language} close={() => openSheet()}

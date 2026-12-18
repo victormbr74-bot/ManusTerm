@@ -98,8 +98,9 @@ Alguns segundos depois de abrir, e depois a cada seis horas, o ManusTerm consult
 - **Portátil do Windows**: o `ManusTerm.exe` é trocado na própria pasta e a nova versão abre sozinha. A pasta `ManusTermData` é mantida.
 - **Instalador do Windows** (setup ou MSI): o instalador novo abre em seguida. Se o ManusTerm não reabrir sozinho ao final, abra-o normalmente.
 - **macOS** (aplicativo ou portátil): o `ManusTerm.app` é trocado no mesmo lugar e a nova versão abre sozinha. Um app aberto direto da imagem `.dmg` não pode ser atualizado; copie-o antes para **Aplicativos**.
-- O ManusTerm fecha para concluir a atualização, encerrando as sessões abertas.
-- A consulta usa a API pública do GitHub, sem enviar dados do usuário. Ela precisa de acesso à internet e do `curl` do sistema, presente no Windows 10 1803 ou mais novo e no macOS.
+- **Instalar ao fechar** baixa e confere a nova versão sem derrubar as sessões abertas e a instala quando você fechar o ManusTerm; o botão da versão avisa que ela está pronta. **Atualizar agora** fecha o ManusTerm na hora, encerrando as sessões, e reabre a nova versão.
+- A janela de versão também mostra o desenvolvedor, Manoel Victor da Costa Barros. Se o GitHub não responder, ela abre mesmo assim, com a versão atual, o motivo e o botão **Tentar de novo**.
+- A consulta usa a API pública do GitHub, sem enviar dados do usuário. Ela aceita 60 consultas por hora por endereço, dividido por todos os computadores de uma rede que saem pelo mesmo IP; quando esgota, o ManusTerm lê a versão pela página de Releases e pelo `SHA256SUMS.txt`, sem as notas da versão. É preciso acesso à internet e o `curl` do sistema, presente no Windows 10 1803 ou mais novo e no macOS.
 
 ## O robô
 

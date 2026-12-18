@@ -397,3 +397,4 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .update-notes { max-height: 220px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--field); white-space: pre-wrap; font: 12px/1.5 inherit; }
 .update-link { user-select: all; word-break: break-all; }
+.update-actions { flex-wrap: wrap; row-gap: 8px; }

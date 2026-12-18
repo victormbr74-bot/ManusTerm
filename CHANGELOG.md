@@ -1,5 +1,11 @@
 # Histórico
 
+## Não publicado
+
+- Atualização sem derrubar as sessões: "Instalar ao fechar" baixa e confere a nova versão agora e a instala quando o ManusTerm é fechado. "Atualizar agora" continua disponível.
+- A consulta de versões funciona mesmo quando a API do GitHub recusa por limite de consultas (comum em redes com IP compartilhado), lendo a versão pela página de Releases e pelo SHA256SUMS.txt.
+- A janela de versão sempre abre, mesmo sem resposta do GitHub, com a versão atual, o motivo e o botão "Tentar de novo", e mostra o desenvolvedor, Manoel Victor da Costa Barros.
+
 ## 0.1.7
 
 - Robô redesenhado em blocos, verde-azulado, com 20 emoções: reage aos eventos do terminal e por conta própria, boceja antes de dormir e fica tonto quando é arrastado por muito tempo.

@@ -358,6 +358,7 @@ fn main() {
         .manage(session_log::SessionLogs::default())
         .manage(Comparisons::default())
         .manage(session_script::SessionScripts::default())
+        .manage(updater::PendingUpdate::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
@@ -440,6 +441,12 @@ fn main() {
             updater::update_check,
             updater::update_install
         ])
-        .run(context)
-        .expect("could not start ManusTerm");
+        .build(context)
+        .expect("could not start ManusTerm")
+        .run(|app, event| {
+            // An update the user scheduled for closing time is applied as ManusTerm exits.
+            if matches!(event, tauri::RunEvent::Exit) {
+                updater::apply_pending(app);
+            }
+        });
 }

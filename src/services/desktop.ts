@@ -35,7 +35,7 @@ export type UpdateInfo = {
 export const native = isTauri;
 export const desktop = {
   checkUpdate: () => invoke<UpdateInfo>('update_check'),
-  installUpdate: (version: string) => invoke<void>('update_install', { version }),
+  installUpdate: (version: string, when: 'now' | 'exit') => invoke<void>('update_install', { version, when }),
   start: (request: Connection, { cols, rows }: Dimensions = defaultSshTerminal) =>
     invoke<Start>('terminal_start', { request, dimensions: { cols, rows } }),
   clone: (id: number, { cols, rows }: Dimensions = defaultSshTerminal) =>
