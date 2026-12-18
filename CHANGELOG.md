@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.12
 
 - Download da atualização na VPN corporativa: a janela oculta do navegador usa a pasta de dados da edição portátil, e entra um novo caminho pelo próprio Windows (proxy do sistema com PAC e login do Windows) antes do curl. O erro mostra o motivo de cada caminho.
 
