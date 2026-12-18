@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { version } from '../package.json';
 import { portablePreferenceError, storedPreference, storePreference } from './preference-storage';
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Clipboard, Columns2, Copy, CopyPlus, Download, FileCode, FileUp, Folder, FolderPlus, FolderTree, Highlighter, Maximize2, Minimize2, Minus, Pencil, Plus, Search, Server, Settings, SquareSplitHorizontal, SquareSplitVertical, Terminal as TerminalIcon, TextCursorInput, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowUpCircle, ArrowUpRight, Check, ChevronDown, ChevronRight, Clipboard, Columns2, Copy, CopyPlus, Download, FileCode, FileUp, Folder, FolderPlus, FolderTree, Highlighter, Maximize2, Minimize2, Minus, Pencil, Plus, Search, Server, Settings, SquareSplitHorizontal, SquareSplitVertical, Terminal as TerminalIcon, TextCursorInput, Trash2, X, Zap, type LucideIcon } from 'lucide-react';
 import { Confirm, ConnectionDialog, Modal, SshDialog } from './components/Dialogs';
 import { SettingsDialog, ToolbarItemDialog, type SettingsSection } from './components/SettingsDialog';
 import { LibraryDialog, SerialDialog, SftpDialog, libraryPreference, readLibrary, type LibraryItem } from './components/WorkspaceDialogs';
@@ -106,7 +106,8 @@ export default function App() {
   const [colors, setColors] = useState(readTerminalColors);
   const [keyboardSettings, setKeyboardSettings] = useState(readTerminalKeyboard);
   const [updates, setUpdates] = useState(readUpdatePreferences);
-  const [pendingUpdate, setPendingUpdate] = useState<UpdateInfo>();
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo>();
+  const [updateSeen, setUpdateSeen] = useState(false);
   const [keyMap, setKeyMap] = useState(readKeyMap);
   const [library, setLibrary] = useState(readLibrary);
   const [logging, setLogging] = useState<number[]>([]);
@@ -197,16 +198,24 @@ export default function App() {
   useEffect(() => { storePreference('manusterm.terminalColors', JSON.stringify(colors)); }, [colors]);
   useEffect(() => { storePreference('manusterm.terminalKeyboard', JSON.stringify(keyboardSettings)); }, [keyboardSettings]);
   useEffect(() => { storePreference('manusterm.updates', JSON.stringify(updates)); }, [updates]);
-  // One update check per start, a few seconds in so it never delays opening the window.
+  // A check a few seconds after start, so it never delays opening the window, then every six hours. A new version
+  // is announced by the robot and by a mark on the version button; nothing opens by itself.
   const autoUpdate = useRef(updates);
   useEffect(() => {
-    if (!native() || navigator.webdriver || !autoUpdate.current.auto) return;
-    const timer = window.setTimeout(() => {
+    if (!native() || navigator.webdriver) return;
+    const check = () => {
+      if (!autoUpdate.current.auto) return;
       desktop.checkUpdate().then(info => {
-        if (info?.available === true && info.latest !== autoUpdate.current.skipped) setPendingUpdate(info);
+        if (info?.available !== true || info.latest === autoUpdate.current.skipped) return;
+        setAvailableUpdate(current => {
+          if (current?.latest !== info.latest) setUpdateSeen(false);
+          return info;
+        });
       }).catch(() => undefined);
-    }, 8000);
-    return () => window.clearTimeout(timer);
+    };
+    const first = window.setTimeout(check, 8000);
+    const periodic = window.setInterval(check, 6 * 60 * 60 * 1000);
+    return () => { window.clearTimeout(first); window.clearInterval(periodic); };
   }, []);
   useEffect(() => { autoUpdate.current = updates; }, [updates]);
   useEffect(() => {
@@ -274,16 +283,18 @@ export default function App() {
   }, [contextMenu]);
 
   function inform(text: string, error = false) { setNotice({ text, error }); }
-  // An update found at startup waits for any open dialog to close.
-  useEffect(() => {
-    if (!pendingUpdate || sheet) return;
-    setPendingUpdate(undefined);
-    openSheet({ type: 'update', info: pendingUpdate });
-  }, [pendingUpdate, sheet]);
-  async function checkForUpdates() {
+  /** The version window: shows what is already known, and asks GitHub when nothing is. */
+  async function checkForUpdates(fresh = false) {
     if (!requireDesktop()) return;
+    if (availableUpdate && !fresh) { setUpdateSeen(true); openSheet({ type: 'update', info: availableUpdate }); return; }
     inform(u.checking);
-    try { openSheet({ type: 'update', info: await desktop.checkUpdate() }); } catch (error) { fail(error); }
+    mascotSignal('thinking');
+    try {
+      const info = await desktop.checkUpdate();
+      setAvailableUpdate(info.available ? info : undefined);
+      setUpdateSeen(true);
+      openSheet({ type: 'update', info });
+    } catch (error) { fail(error); }
   }
   function fail(error: unknown) { mascotSignal('angry'); inform(errorMessage(error, language), true); }
   function requireDesktop() {
@@ -1008,7 +1019,8 @@ export default function App() {
               </button>}<button className="icon-button tab-close" aria-label={`${m.closeTab} ${tab.title}`} onClick={() => closeTab(tab.id)}><X size={14} /></button>
             </div>)}
           </div>
-          <Mascot label={w.mascot} moods={w.mascotMoods} />
+          <Mascot label={w.mascot} moods={w.mascotMoods} onUpdate={() => void checkForUpdates()}
+            update={availableUpdate && !updateSeen ? w.mascotUpdate(availableUpdate.latest) : undefined} />
           <button className="icon-button new-tab" title={m.local} aria-label={m.local} onClick={() => void startLocal()}><Plus size={18} /></button>
           <details className="shell-menu"><summary className="icon-button" aria-label={m.menu} title={m.local}><ChevronDown size={14} /></summary>
             <div className="menu-list">{(windows ? ['default', 'cmd', 'wsl'] : ['default', 'bash']).map(shell =>
@@ -1101,7 +1113,11 @@ export default function App() {
         <div>{activeScript && <span>{m.scriptRunning}</span>}{active !== undefined && logging.includes(active) && <span>{w.logActive}</span>}
           {activeTab && !activeTab.ended && !activeTab.connecting && !activeTab.prompt && keepAliveFor(activeTab) && <span>{m.keepAliveActive}</span>}
           {activeTab && <span>{activeTab.protocol === 'local' ? m.local : activeTab.protocol.toUpperCase()}
-          {activeTab.protocol === 'ssh' && ` · ${activeTab.profile?.terminal?.term ?? defaultSshTerminal.term}`} · UTF-8</span>}<span>ManusTerm {version}</span></div>
+          {activeTab.protocol === 'ssh' && ` · ${activeTab.profile?.terminal?.term ?? defaultSshTerminal.term}`} · UTF-8</span>}<span>ManusTerm {version}</span>
+          <button className={availableUpdate ? 'version-button has-update' : 'version-button'} onClick={() => void checkForUpdates()}
+            title={availableUpdate ? w.mascotUpdate(availableUpdate.latest) : w.versionButton}
+            aria-label={availableUpdate ? `${w.versionButton}: ${w.mascotUpdate(availableUpdate.latest)}` : w.versionButton}>
+            <ArrowUpCircle size={13} /></button></div>
       </div>
     </footer>
 
@@ -1133,8 +1149,8 @@ export default function App() {
     {sheet?.type === 'confirm' && <Confirm {...sheet} close={() => openSheet()} m={m} />}
     {sheet?.type === 'update' && <UpdateDialog language={language} info={sheet.info} auto={updates.auto}
       setAuto={auto => setUpdates(current => ({ ...current, auto }))} close={() => openSheet()}
-      skip={() => { setUpdates(current => ({ ...current, skipped: sheet.info.latest })); openSheet(); }}
-      install={() => desktop.installUpdate(sheet.info.latest)} />}
+      skip={() => { setUpdates(current => ({ ...current, skipped: sheet.info.latest })); setAvailableUpdate(undefined); openSheet(); }}
+      install={() => desktop.installUpdate(sheet.info.latest).catch(error => { mascotSignal('crying'); throw error; })} />}
     {sheet?.type === 'serial' && <SerialDialog language={language} close={() => openSheet()}
       connect={settings => void connectSerial(settings, true)} pending={pending} error={formError ? errorMessage(formError, language) : ''} />}
     {sheet?.type === 'securecrt' && <SecureCrtImportDialog language={language} close={() => openSheet()}

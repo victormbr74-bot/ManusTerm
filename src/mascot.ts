@@ -1,10 +1,15 @@
 /** Reactions of the robot shown in the tab bar, and the signals the rest of the app sends it. */
-export type Reaction = 'happy' | 'sad' | 'angry' | 'surprised';
+export const reactions = [
+  'happy', 'laughing', 'love', 'excited', 'celebrating', 'proud', 'wink', 'curious', 'thinking', 'confused',
+  'surprised', 'scared', 'embarrassed', 'bored', 'sleepy', 'sad', 'crying', 'angry', 'dizzy', 'alert',
+] as const;
+export type Reaction = typeof reactions[number];
 export type MascotMood = Reaction | 'awake' | 'sleeping';
 export type MascotSignal = Reaction | 'activity';
 
-/** Time without terminal activity before the robot falls asleep. */
+/** Time without terminal activity before the robot falls asleep, and the yawning just before it. */
 export const SLEEP_AFTER = 45_000;
+export const YAWN_BEFORE_SLEEP = 6_000;
 /** How long a reaction stays on screen. */
 export const REACTION_TIME = 2_600;
 const ACTIVITY_THROTTLE = 400;
@@ -69,7 +74,14 @@ export function clampToWindow(point: Point, width: number, height: number, size:
   return { x: Math.min(Math.max(0, point.x), Math.max(0, width - size)), y: Math.min(Math.max(0, point.y), Math.max(0, height - size)) };
 }
 
-export function mascotMood(state: MascotState, now: number): MascotMood {
+/**
+ * A timed reaction wins; otherwise a pending update keeps the robot on alert until the user looks at it.
+ * Without either, the robot yawns for a few seconds and then falls asleep.
+ */
+export function mascotMood(state: MascotState, now: number, updatePending = false): MascotMood {
   if (state.reaction && now < state.reactionUntil) return state.reaction;
-  return now - state.activeAt >= SLEEP_AFTER ? 'sleeping' : 'awake';
+  if (updatePending) return 'alert';
+  const idle = now - state.activeAt;
+  if (idle >= SLEEP_AFTER) return 'sleeping';
+  return idle >= SLEEP_AFTER - YAWN_BEFORE_SLEEP ? 'sleepy' : 'awake';
 }

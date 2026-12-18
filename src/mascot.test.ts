@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clampToWindow, gazeToward, mascotMood, mascotSignal, nextMascotState, onMascotSignal, randomSpot, REACTION_TIME,
-  SLEEP_AFTER, walkDuration, type MascotSignal } from './mascot';
+import { clampToWindow, gazeToward, mascotMood, mascotSignal, nextMascotState, onMascotSignal, randomSpot, REACTION_TIME, reactions,
+  SLEEP_AFTER, walkDuration, YAWN_BEFORE_SLEEP, type MascotSignal } from './mascot';
 
 describe('tab bar robot', () => {
   it('sleeps without activity, wakes on activity and shows reactions for a while', () => {
@@ -15,6 +15,17 @@ describe('tab bar robot', () => {
     // Activity does not cut a reaction short.
     state = nextMascotState(nextMascotState(state, 'happy', 200_000), 'activity', 200_100);
     expect(mascotMood(state, 200_200)).toBe('happy');
+  });
+
+  it('has twenty reactions, yawns before sleeping and stays on alert while an update waits', () => {
+    expect(new Set(reactions).size).toBe(20);
+    const state = { reactionUntil: 0, activeAt: 0 };
+    expect(mascotMood(state, SLEEP_AFTER - YAWN_BEFORE_SLEEP - 1)).toBe('awake');
+    expect(mascotMood(state, SLEEP_AFTER - YAWN_BEFORE_SLEEP)).toBe('sleepy');
+    expect(mascotMood(state, SLEEP_AFTER, true)).toBe('alert');
+    const excited = nextMascotState(state, 'excited', 1000);
+    expect(mascotMood(excited, 1500, true)).toBe('excited');
+    expect(mascotMood(excited, 1000 + REACTION_TIME, true)).toBe('alert');
   });
 
   it('keeps falling asleep after its own idle reactions', () => {

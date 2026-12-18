@@ -92,7 +92,7 @@ Nos mosaicos e na cascata, os cabeçalhos trazem controles para minimizar, maxim
 
 ## Atualizações
 
-Alguns segundos depois de abrir, o ManusTerm consulta a versão mais recente publicada em [Releases do GitHub](https://github.com/victormbr74-bot/ManusTerm/releases). Se houver uma versão nova, ele mostra as novidades e três opções: **Agora não**, **Ignorar esta versão** e **Baixar e atualizar**. Para consultar a qualquer momento, use **Arquivo → Verificar atualizações…**. A caixa **Verificar atualizações ao iniciar** desliga a consulta automática.
+Alguns segundos depois de abrir, e depois a cada seis horas, o ManusTerm consulta a versão mais recente publicada em [Releases do GitHub](https://github.com/victormbr74-bot/ManusTerm/releases). Se houver uma versão nova, o robô ao lado do **+** fica em alerta com um balão **Nova versão X!** e o botão ao lado de **ManusTerm** na barra inferior ganha uma marca. Clique no robô ou nesse botão para abrir a janela com a versão atual, a versão disponível, as novidades e três opções: **Agora não**, **Ignorar esta versão** e **Baixar e atualizar**. O mesmo botão e **Arquivo → Verificar atualizações…** consultam a qualquer momento. A caixa **Verificar atualizações ao iniciar** desliga a consulta automática.
 
 - **Baixar e atualizar** baixa o pacote da mesma edição em uso e confere o SHA-256 com o `SHA256SUMS.txt` publicado na versão. Se não conferir, o arquivo é descartado e nada muda.
 - **Portátil do Windows**: o `ManusTerm.exe` é trocado na própria pasta e a nova versão abre sozinha. A pasta `ManusTermData` é mantida.
@@ -100,3 +100,10 @@ Alguns segundos depois de abrir, o ManusTerm consulta a versão mais recente pub
 - **macOS** (aplicativo ou portátil): o `ManusTerm.app` é trocado no mesmo lugar e a nova versão abre sozinha. Um app aberto direto da imagem `.dmg` não pode ser atualizado; copie-o antes para **Aplicativos**.
 - O ManusTerm fecha para concluir a atualização, encerrando as sessões abertas.
 - A consulta usa a API pública do GitHub, sem enviar dados do usuário. Ela precisa de acesso à internet e do `curl` do sistema, presente no Windows 10 1803 ou mais novo e no macOS.
+
+## O robô
+
+O robô ao lado do **+** acompanha o terminal: olha para o mouse, pisca, boceja e dorme depois de 45 segundos sem atividade, e de vez em quando passeia pela janela. Arrastado para outro lugar, fica assustado e volta andando; depois de um passeio longo no mouse, fica tonto. Ele tem 20 reações:
+
+- **Eventos do terminal**: feliz (conexão pronta), triste (sessão encerrada), com raiva (erro), surpreso (sino ou pergunta do servidor), pensando (consultando atualizações), chorando (atualização que falhou), empolgado e em alerta (nova versão disponível).
+- **Por conta própria**: rindo, apaixonado, comemorando, orgulhoso, piscando, curioso (quando o mouse chega perto), confuso, envergonhado, entediado e com sono.

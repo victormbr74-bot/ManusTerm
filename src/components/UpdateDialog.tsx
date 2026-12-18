@@ -15,8 +15,10 @@ export function UpdateDialog({ language, info, auto, setAuto, close, skip, insta
   const installer = info.edition === 'windowsSetup' || info.edition === 'windowsMsi';
   return <Modal title={info.available ? u.availableTitle : u.currentTitle} close={pending ? () => undefined : close} closeLabel={m.close}>
     <div className="update-dialog">
-      <p className="dialog-copy">{info.available ? u.versions(info.current, info.latest) : u.upToDate(info.current)}</p>
-      <p className="settings-help">{u.edition[info.edition]}</p>
+      <dl className="update-versions">
+        <dt>{u.currentVersion}</dt><dd>ManusTerm {info.current} <span className="settings-help">· {u.edition[info.edition]}</span></dd>
+        <dt>{u.availableVersion}</dt><dd>{info.available ? `ManusTerm ${info.latest}` : u.latestInstalled}</dd>
+      </dl>
       {info.available && info.notes.trim() && <section aria-label={u.notes}>
         <h3>{u.notes}</h3>
         <pre className="update-notes">{info.notes.trim()}</pre>

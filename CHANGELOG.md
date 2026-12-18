@@ -1,5 +1,11 @@
 # Histórico
 
+## Não publicado
+
+- Robô redesenhado em blocos, verde-azulado, com 20 emoções: reage aos eventos do terminal e por conta própria, boceja antes de dormir e fica tonto quando é arrastado por muito tempo.
+- Avisos de atualização pelo robô: quando há versão nova no GitHub, ele fica em alerta com um balão; um clique abre a janela de versão. A consulta se repete a cada seis horas.
+- Botão ao lado de "ManusTerm 0.1.6" na barra inferior abre a janela com a versão atual e a disponível, com uma marca quando há atualização.
+
 ## 0.1.6
 
 - Copiar ao selecionar: o texto selecionado no terminal vai direto para a área de transferência. O botão direito do mouse cola. As duas opções podem ser desligadas em Configurações → Teclado → Mouse no terminal, e os atalhos de teclado continuam funcionando.

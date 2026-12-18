@@ -3,9 +3,8 @@ import type { UpdateEdition } from '../services/desktop';
 export const updateMessages = {
   'pt-BR': {
     menu: 'Verificar atualizações…',
+    currentVersion: 'Versão atual', availableVersion: 'Versão disponível', latestInstalled: 'Nenhuma, você já usa a mais recente',
     availableTitle: 'Atualização disponível', currentTitle: 'O ManusTerm está atualizado',
-    versions: (current: string, latest: string) => `Versão instalada: ${current} · Nova versão: ${latest}`,
-    upToDate: (current: string) => `Você já usa a versão mais recente (${current}).`,
     edition: { windowsPortable: 'Portátil para Windows', windowsSetup: 'Instalador do Windows', windowsMsi: 'Instalador MSI do Windows',
       macApp: 'Aplicativo para macOS', macPortable: 'Portátil para macOS', unsupported: 'Edição sem atualização automática' } satisfies Record<UpdateEdition, string>,
     notes: 'Novidades',
@@ -19,9 +18,8 @@ export const updateMessages = {
   },
   en: {
     menu: 'Check for updates…',
+    currentVersion: 'Current version', availableVersion: 'Available version', latestInstalled: 'None, you already have the latest',
     availableTitle: 'Update available', currentTitle: 'ManusTerm is up to date',
-    versions: (current: string, latest: string) => `Installed version: ${current} · New version: ${latest}`,
-    upToDate: (current: string) => `You already have the latest version (${current}).`,
     edition: { windowsPortable: 'Windows portable', windowsSetup: 'Windows installer', windowsMsi: 'Windows MSI installer',
       macApp: 'macOS app', macPortable: 'macOS portable', unsupported: 'Edition without automatic updates' } satisfies Record<UpdateEdition, string>,
     notes: "What's new",
