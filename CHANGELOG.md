@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.11
 
 - O robô apronta de vez em quando: destrói, carrega para outro canto ou esconde um elemento da tela, ou come a seta do mouse. Tudo volta ao lugar quando a cena termina; a seta volta ao clicar ou digitar. Nunca durante a digitação, com janelas abertas ou hibernado.
 
