@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.8
 
 - Atualização sem derrubar as sessões: "Instalar ao fechar" baixa e confere a nova versão agora e a instala quando o ManusTerm é fechado. "Atualizar agora" continua disponível.
 - A consulta de versões funciona mesmo quando a API do GitHub recusa por limite de consultas (comum em redes com IP compartilhado), lendo a versão pela página de Releases e pelo SHA256SUMS.txt.
