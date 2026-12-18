@@ -12,10 +12,12 @@ import { secureCrtMessages } from './locales/securecrt';
 import { SecureCrtImportDialog } from './components/SecureCrtImport';
 import { Mascot } from './components/Mascot';
 import { mascotSignal } from './mascot';
+import { UpdateDialog } from './components/UpdateDialog';
+import { updateMessages } from './locales/updates';
 import { defaultSshTerminal, desktop, native, type Connection, type Profile, type SerialSettings, type Shell, type TerminalControl,
-  type TerminalSettings } from './services/desktop';
+  type TerminalSettings, type UpdateInfo } from './services/desktop';
 import { displayShortcut, GENERAL_GROUP, isScriptAction, MAX_BUTTON_GROUPS, MAX_CUSTOM_BUTTONS, pressedShortcut, readButtonGroups, readButtons,
-  profileGroupsPreference, readHighlights, readPreference, readProfileGroups, readServerSettings, readTerminalColors, readTerminalKeyboard, serverKey, terminalTheme, validKeepAlive,
+  profileGroupsPreference, readHighlights, readPreference, readProfileGroups, readServerSettings, readTerminalColors, readTerminalKeyboard, readUpdatePreferences, serverKey, terminalTheme, validKeepAlive,
   type BuiltinId, type Button, type ButtonAction, type KeepAlive, type ScriptKind, type ServerSettings, type Theme } from './preferences';
 import { parseSendString } from './send-string';
 import { runSessionScript } from './session-script';
@@ -31,7 +33,7 @@ type CustomButton = Extract<Button, { kind: 'text' }>;
 type ContextMenu = { x: number; y: number } &
   ({ kind: 'tab'; id: number } | { kind: 'toolbar'; buttonId?: string; trigger?: HTMLButtonElement });
 type Sheet = { type: 'connect' | 'profile'; profile?: Profile } | { type: 'settings'; section?: SettingsSection } |
-  { type: 'serial' | 'library' | 'securecrt' } | { type: 'sftp'; id: number; title: string } |
+  { type: 'serial' | 'library' | 'securecrt' } | { type: 'sftp'; id: number; title: string } | { type: 'update'; info: UpdateInfo } |
   { type: 'toolbar'; mode: 'group' | 'button' | 'key'; button?: CustomButton } | { type: 'compare'; source: number; target: number } | { type: 'keepAlive'; id: number } | {
   type: 'confirm'; title: string; body: string; action: string; danger?: boolean; accept: () => void;
 };
@@ -103,6 +105,8 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [colors, setColors] = useState(readTerminalColors);
   const [keyboardSettings, setKeyboardSettings] = useState(readTerminalKeyboard);
+  const [updates, setUpdates] = useState(readUpdatePreferences);
+  const [pendingUpdate, setPendingUpdate] = useState<UpdateInfo>();
   const [keyMap, setKeyMap] = useState(readKeyMap);
   const [library, setLibrary] = useState(readLibrary);
   const [logging, setLogging] = useState<number[]>([]);
@@ -151,6 +155,7 @@ export default function App() {
   const m = messages[language];
   const w = workspaceMessages[language];
   const s = secureCrtMessages[language];
+  const u = updateMessages[language];
   const light = theme === 'light' || theme === 'system' && systemLight;
   const appearance = useMemo(() => terminalTheme(colors, light), [colors, light]);
   const activeTab = tabs.find(tab => tab.id === active);
@@ -191,6 +196,19 @@ export default function App() {
   }, [active, windowMode, maximized]);
   useEffect(() => { storePreference('manusterm.terminalColors', JSON.stringify(colors)); }, [colors]);
   useEffect(() => { storePreference('manusterm.terminalKeyboard', JSON.stringify(keyboardSettings)); }, [keyboardSettings]);
+  useEffect(() => { storePreference('manusterm.updates', JSON.stringify(updates)); }, [updates]);
+  // One update check per start, a few seconds in so it never delays opening the window.
+  const autoUpdate = useRef(updates);
+  useEffect(() => {
+    if (!native() || navigator.webdriver || !autoUpdate.current.auto) return;
+    const timer = window.setTimeout(() => {
+      desktop.checkUpdate().then(info => {
+        if (info?.available === true && info.latest !== autoUpdate.current.skipped) setPendingUpdate(info);
+      }).catch(() => undefined);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => { autoUpdate.current = updates; }, [updates]);
   useEffect(() => {
     storePreference(keyMapPreference, keyMap ? JSON.stringify(keyMap) : null);
   }, [keyMap]);
@@ -256,6 +274,17 @@ export default function App() {
   }, [contextMenu]);
 
   function inform(text: string, error = false) { setNotice({ text, error }); }
+  // An update found at startup waits for any open dialog to close.
+  useEffect(() => {
+    if (!pendingUpdate || sheet) return;
+    setPendingUpdate(undefined);
+    openSheet({ type: 'update', info: pendingUpdate });
+  }, [pendingUpdate, sheet]);
+  async function checkForUpdates() {
+    if (!requireDesktop()) return;
+    inform(u.checking);
+    try { openSheet({ type: 'update', info: await desktop.checkUpdate() }); } catch (error) { fail(error); }
+  }
   function fail(error: unknown) { mascotSignal('angry'); inform(errorMessage(error, language), true); }
   function requireDesktop() {
     if (!native()) { inform(m.desktopRequired, true); return false; }
@@ -766,6 +795,7 @@ export default function App() {
     file: [
       menuCommand('quick'), menuCommand('newProfile'),
       { label: s.importMenu, run: () => openSheet({ type: 'securecrt' }) },
+      { label: u.menu, run: () => void checkForUpdates() },
       menuCommand('export'),
       { label: w.sftp, disabled: inputUnavailable || activeTab?.protocol !== 'ssh' || !!activeTab.prompt,
         run: () => { if (activeTab) openSheet({ type: 'sftp', id: activeTab.id, title: activeTab.title }); } },
@@ -1101,6 +1131,10 @@ export default function App() {
       m={m} close={() => closeTab(activeTab.id)} formatError={error => errorMessage(error, language)}
       respond={answers => respondToSsh(activeTab.id, activeTab.prompt!.round, answers)} />}
     {sheet?.type === 'confirm' && <Confirm {...sheet} close={() => openSheet()} m={m} />}
+    {sheet?.type === 'update' && <UpdateDialog language={language} info={sheet.info} auto={updates.auto}
+      setAuto={auto => setUpdates(current => ({ ...current, auto }))} close={() => openSheet()}
+      skip={() => { setUpdates(current => ({ ...current, skipped: sheet.info.latest })); openSheet(); }}
+      install={() => desktop.installUpdate(sheet.info.latest)} />}
     {sheet?.type === 'serial' && <SerialDialog language={language} close={() => openSheet()}
       connect={settings => void connectSerial(settings, true)} pending={pending} error={formError ? errorMessage(formError, language) : ''} />}
     {sheet?.type === 'securecrt' && <SecureCrtImportDialog language={language} close={() => openSheet()}

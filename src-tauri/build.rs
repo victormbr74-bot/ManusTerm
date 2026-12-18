@@ -34,6 +34,8 @@ fn main() {
         "profile_delete",
         "transcript_save",
         "securecrt_sessions_pick",
+        "update_check",
+        "update_install",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

@@ -5,7 +5,11 @@ import { storedPreference } from './preference-storage';
 export type Theme = 'dark' | 'light' | 'system';
 export type Palette = 'automatic' | 'classic' | 'floral' | 'green';
 export type TerminalColors = { palette?: Palette; foreground?: string; background?: string };
-export type TerminalKeyboard = { backspace: 'auto' | 'bs' | 'del'; delete: 'standard' | 'bs' | 'del' };
+/** copyOnSelect and rightClickPaste follow the SecureCRT/PuTTY mouse conventions and can be turned off separately. */
+export type TerminalKeyboard = {
+  backspace: 'auto' | 'bs' | 'del'; delete: 'standard' | 'bs' | 'del';
+  copyOnSelect: boolean; rightClickPaste: boolean;
+};
 export type ServerBackspace = TerminalKeyboard['backspace'] | 'telnet-erase';
 export type KeepAlive = { character: string; seconds: number };
 export type ServerSettings = { backspace?: ServerBackspace; keepAlive?: KeepAlive };
@@ -61,6 +65,8 @@ export function readTerminalKeyboard(): TerminalKeyboard {
   return {
     backspace: value?.backspace === 'bs' || value?.backspace === 'del' ? value.backspace : 'auto',
     delete: value?.delete === 'bs' || value?.delete === 'del' ? value.delete : 'standard',
+    copyOnSelect: value?.copyOnSelect !== false,
+    rightClickPaste: value?.rightClickPaste !== false,
   };
 }
 
@@ -212,4 +218,13 @@ export function readButtons(mac: boolean): Button[] {
   }
   return [...result, ...defaults.filter(button => !ids.has(button.id)).map(button =>
     shortcuts.has(button.shortcut) ? { ...button, shortcut: '' } : button)];
+}
+
+/** Automatic update checks contact the GitHub API at startup; both settings stay on this computer. */
+export type UpdatePreferences = { auto: boolean; skipped?: string };
+export function readUpdatePreferences(): UpdatePreferences {
+  const value = record(readPreference('manusterm.updates'));
+  const skipped = value?.skipped;
+  return { auto: value?.auto !== false,
+    skipped: typeof skipped === 'string' && /^\d+\.\d+\.\d+$/.test(skipped) ? skipped : undefined };
 }

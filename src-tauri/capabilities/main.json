@@ -10,6 +10,7 @@
     "allow-profile-save", "allow-profile-delete", "allow-transcript-save", "allow-comparison-open", "allow-serial-ports",
     "allow-terminal-log-start", "allow-terminal-log-append", "allow-terminal-log-stop",
     "allow-sftp-list", "allow-sftp-upload", "allow-sftp-download",
-    "allow-portable-preferences-read", "allow-portable-preferences-write", "allow-securecrt-sessions-pick"
+    "allow-portable-preferences-read", "allow-portable-preferences-write", "allow-securecrt-sessions-pick",
+    "allow-update-check", "allow-update-install"
   ]
 }

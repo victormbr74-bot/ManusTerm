@@ -167,6 +167,16 @@ export function SettingsDialog(props: SettingsProps) {
         <option value="del">{m.keyboardDEL}</option>
       </select></label>
       <p className="settings-help">{m.terminalKeyboardHelp}</p>
+      <fieldset className="preference-card">
+        <legend>{m.terminalMouse}</legend>
+        <label className="preference-check"><input type="checkbox" checked={keyboard.copyOnSelect}
+          onChange={event => { const copyOnSelect = event.target.checked; setKeyboard(current => ({ ...current, copyOnSelect })); }} />
+          {m.copyOnSelect}</label>
+        <label className="preference-check"><input type="checkbox" checked={keyboard.rightClickPaste}
+          onChange={event => { const rightClickPaste = event.target.checked; setKeyboard(current => ({ ...current, rightClickPaste })); }} />
+          {m.rightClickPaste}</label>
+        <p className="settings-help">{m.terminalMouseHelp}</p>
+      </fieldset>
       <KeyMapSettings language={language} map={props.keyMap} setMap={props.setKeyMap} />
       {serverKeyboard && <fieldset className="preference-card">
         <legend>{serverKeyboard.name}</legend>

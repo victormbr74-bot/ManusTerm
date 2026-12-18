@@ -278,6 +278,29 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       callbacks.current.onPaste(event.clipboardData.getData('text/plain'), paste);
     };
     host.addEventListener('paste', onPaste, true);
+    // Copy on select: xterm finishes a drag selection in its document-level mouseup handler, so read it from window,
+    // which runs after it, and only for a press that started in this terminal.
+    let selecting = false;
+    const onMouseDown = (event: MouseEvent) => { if (event.button === 0) selecting = true; };
+    const onMouseUp = (event: MouseEvent) => {
+      if (!selecting || event.button !== 0) return;
+      selecting = false;
+      const text = keySettings.current.keyboard.copyOnSelect ? model.getSelection() : '';
+      if (text && !disposed) void navigator.clipboard?.writeText(text).catch(() => undefined);
+    };
+    // Right-click paste: the capture listener runs before xterm's own context menu handling.
+    const onContextMenu = (event: MouseEvent) => {
+      if (!keySettings.current.keyboard.rightClickPaste) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (ended || disposed) return;
+      void Promise.resolve(navigator.clipboard?.readText()).then(text => {
+        if (text && !ended && !disposed) callbacks.current.onPaste(text, paste);
+      }).catch(() => { if (!disposed) callbacks.current.onError('clipboard'); });
+    };
+    host.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+    host.addEventListener('contextmenu', onContextMenu, true);
     callbacks.current.setActions(id, {
       focus: () => model.focus(), search: () => { setSearching(true); requestAnimationFrame(() => searchField.current?.focus()); },
       selection: () => model.getSelection(), paste, send: enqueue, transcript: () => transcript(model), snapshot: () => captureTerminal(model),
@@ -348,6 +371,9 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       if (flushTimer !== undefined) window.clearTimeout(flushTimer);
       callbacks.current.setActions(id);
       host.removeEventListener('paste', onPaste, true);
+      host.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mouseup', onMouseUp);
+      host.removeEventListener('contextmenu', onContextMenu, true);
       observer.disconnect();
       clearHighlights.current?.();
       clearHighlights.current = undefined;

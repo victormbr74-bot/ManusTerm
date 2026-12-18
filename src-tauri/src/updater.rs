@@ -1,0 +1,626 @@
+//! Update check and installation from the project's GitHub releases.
+//!
+//! The release list is read from the public GitHub API with the operating system's curl (Windows 10 1803+
+//! and macOS ship it), so no HTTP stack is bundled. A download is accepted only from this repository's
+//! release URL, only with the size the API reported and only when its SHA-256 matches SHA256SUMS.txt from
+//! the same release.
+
+use std::{
+    ffi::OsString,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use tauri::AppHandle;
+
+use crate::domain::AppResult;
+
+const REPOSITORY: &str = "victormbr74-bot/ManusTerm";
+const MAX_RELEASE_JSON: u64 = 4 * 1024 * 1024;
+const MAX_CHECKSUMS: u64 = 64 * 1024;
+const MAX_ASSET: u64 = 512 * 1024 * 1024;
+const MAX_NOTES: usize = 4000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Edition {
+    WindowsPortable,
+    WindowsSetup,
+    WindowsMsi,
+    MacApp,
+    MacPortable,
+    Unsupported,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    current: String,
+    latest: String,
+    available: bool,
+    installable: bool,
+    edition: Edition,
+    notes: String,
+    page: String,
+}
+
+#[derive(Debug)]
+struct Asset {
+    name: String,
+    url: String,
+    size: u64,
+}
+
+#[derive(Debug)]
+struct Release {
+    tag: String,
+    version: (u64, u64, u64),
+    notes: String,
+    page: String,
+    assets: Vec<Asset>,
+}
+
+fn parse_version(value: &str) -> Option<(u64, u64, u64)> {
+    let core = value.trim().trim_start_matches('v');
+    let core = core.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let version = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    parts.next().is_none().then_some(version)
+}
+
+fn architecture() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86") {
+        "x86"
+    } else {
+        "x64"
+    }
+}
+
+fn executable() -> AppResult<PathBuf> {
+    std::env::current_exe().map_err(|_| "updateUnsupported".into())
+}
+
+/// The `.app` bundle that holds the running executable (`ManusTerm.app/Contents/MacOS/manusterm`).
+fn bundle() -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let bundle = executable.parent()?.parent()?.parent()?;
+    (bundle.extension()? == "app").then(|| bundle.to_path_buf())
+}
+
+fn current_edition() -> Edition {
+    if cfg!(windows) {
+        if cfg!(feature = "portable") {
+            Edition::WindowsPortable
+        } else if std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(|folder| folder.join("uninstall.exe")))
+            .is_some_and(|path| path.is_file())
+        {
+            // The NSIS installer leaves uninstall.exe next to the program; the MSI does not.
+            Edition::WindowsSetup
+        } else {
+            Edition::WindowsMsi
+        }
+    } else if cfg!(target_os = "macos") {
+        match bundle() {
+            Some(bundle)
+                if bundle
+                    .join("Contents/Resources/ManusTerm.portable")
+                    .is_file() =>
+            {
+                Edition::MacPortable
+            }
+            Some(_) => Edition::MacApp,
+            None => Edition::Unsupported,
+        }
+    } else {
+        Edition::Unsupported
+    }
+}
+
+/// Release asset that replaces the running edition, as published by the desktop workflow.
+fn asset_name(edition: Edition, architecture: &str) -> Option<String> {
+    match (edition, architecture) {
+        (Edition::WindowsPortable, "x86" | "x64") => {
+            Some(format!("ManusTerm-Portatil-{architecture}.exe"))
+        }
+        (Edition::WindowsSetup, "x64" | "arm64") => {
+            Some(format!("ManusTerm-Setup-{architecture}.exe"))
+        }
+        (Edition::WindowsMsi, "x64") => Some("ManusTerm-x64.msi".into()),
+        (Edition::MacApp, "x64" | "arm64") => Some(format!("ManusTerm-{architecture}.app.zip")),
+        (Edition::MacPortable, "x64" | "arm64") => {
+            Some(format!("ManusTerm-Portatil-macOS-{architecture}.zip"))
+        }
+        _ => None,
+    }
+}
+
+fn curl() -> Command {
+    let program = if cfg!(windows) {
+        PathBuf::from(
+            std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from("C:\\Windows")),
+        )
+        .join("System32")
+        .join("curl.exe")
+    } else {
+        PathBuf::from("/usr/bin/curl")
+    };
+    let mut command = Command::new(program);
+    command.args([
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--max-redirs",
+        "5",
+        "--connect-timeout",
+        "20",
+        "--user-agent",
+        "ManusTerm-Updater",
+    ]);
+    hide_window(&mut command);
+    command
+}
+
+#[cfg(windows)]
+fn hide_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_window(_command: &mut Command) {}
+
+fn fetch(url: &str, limit: u64, seconds: u32) -> AppResult<Vec<u8>> {
+    let accept: &[&str] = if url.starts_with("https://api.github.com/") {
+        &["--header", "Accept: application/vnd.github+json"]
+    } else {
+        &[]
+    };
+    let output = curl()
+        .args([
+            "--max-filesize",
+            &limit.to_string(),
+            "--max-time",
+            &seconds.to_string(),
+        ])
+        .args(accept)
+        .arg(url)
+        .output()
+        .map_err(|_| "updateCheck")?;
+    if !output.status.success() || output.stdout.len() as u64 > limit {
+        return Err("updateCheck".into());
+    }
+    Ok(output.stdout)
+}
+
+fn release_prefix(tag: &str) -> String {
+    format!("https://github.com/{REPOSITORY}/releases/download/{tag}/")
+}
+
+fn parse_release(bytes: &[u8]) -> AppResult<Release> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| "updateCheck")?;
+    if value["draft"].as_bool() == Some(true) || value["prerelease"].as_bool() == Some(true) {
+        return Err("updateCheck".into());
+    }
+    let tag = value["tag_name"].as_str().ok_or("updateCheck")?;
+    if tag.is_empty()
+        || tag.len() > 64
+        || !tag
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))
+    {
+        return Err("updateCheck".into());
+    }
+    let version = parse_version(tag).ok_or("updateCheck")?;
+    let page_prefix = format!("https://github.com/{REPOSITORY}/releases/");
+    let page = value["html_url"]
+        .as_str()
+        .filter(|page| page.starts_with(&page_prefix))
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("{page_prefix}tag/{tag}"));
+    let notes = value["body"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .take(MAX_NOTES)
+        .collect();
+    let prefix = release_prefix(tag);
+    let assets = value["assets"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|asset| {
+            let name = asset["name"].as_str()?;
+            let url = asset["browser_download_url"].as_str()?;
+            let size = asset["size"].as_u64()?;
+            let safe = !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));
+            (safe && url == format!("{prefix}{name}")).then(|| Asset {
+                name: name.to_owned(),
+                url: url.to_owned(),
+                size,
+            })
+        })
+        .collect();
+    Ok(Release {
+        tag: tag.to_owned(),
+        version,
+        notes,
+        page,
+        assets,
+    })
+}
+
+fn latest_release() -> AppResult<Release> {
+    let bytes = fetch(
+        &format!("https://api.github.com/repos/{REPOSITORY}/releases/latest"),
+        MAX_RELEASE_JSON,
+        30,
+    )?;
+    parse_release(&bytes)
+}
+
+fn current_version(app: &AppHandle) -> (String, (u64, u64, u64)) {
+    let current = app.package_info().version.to_string();
+    let version = parse_version(&current).unwrap_or_default();
+    (current, version)
+}
+
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> AppResult<UpdateInfo> {
+    let release = tokio::task::spawn_blocking(latest_release)
+        .await
+        .map_err(|_| "updateCheck")??;
+    let (current, version) = current_version(&app);
+    let edition = current_edition();
+    let installable = asset_name(edition, architecture())
+        .is_some_and(|name| release.assets.iter().any(|asset| asset.name == name))
+        && release
+            .assets
+            .iter()
+            .any(|asset| asset.name == "SHA256SUMS.txt");
+    Ok(UpdateInfo {
+        current,
+        latest: release.tag.trim_start_matches('v').to_owned(),
+        available: release.version > version,
+        installable,
+        edition,
+        notes: release.notes,
+        page: release.page,
+    })
+}
+
+fn expected_digest(checksums: &str, name: &str) -> Option<String> {
+    checksums.lines().find_map(|line| {
+        let (digest, file) = line.trim().split_once(char::is_whitespace)?;
+        let file = file.trim().trim_start_matches('*');
+        (file == name && digest.len() == 64 && digest.chars().all(|c| c.is_ascii_hexdigit()))
+            .then(|| digest.to_ascii_lowercase())
+    })
+}
+
+fn file_digest(path: &Path) -> AppResult<String> {
+    let mut file = File::open(path).map_err(|_| "updateDownload")?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer).map_err(|_| "updateDownload")?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+/// Downloads the asset to `path` and keeps it only when its size and SHA-256 match the release.
+fn download(asset: &Asset, digest: &str, path: &Path) -> AppResult<()> {
+    let _ = std::fs::remove_file(path);
+    let status = curl()
+        .args([
+            "--max-filesize",
+            &MAX_ASSET.to_string(),
+            "--max-time",
+            "1800",
+            "--output",
+        ])
+        .arg(path)
+        .arg(&asset.url)
+        .status()
+        .map_err(|_| "updateDownload")?;
+    let size = std::fs::metadata(path).map(|metadata| metadata.len()).ok();
+    if !status.success() || size != Some(asset.size) {
+        let _ = std::fs::remove_file(path);
+        return Err("updateDownload".into());
+    }
+    if file_digest(path)? != digest {
+        let _ = std::fs::remove_file(path);
+        return Err("updateIntegrity".into());
+    }
+    Ok(())
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn installer_folder() -> PathBuf {
+    std::env::temp_dir().join("ManusTerm-update")
+}
+
+fn mac_update_folder(bundle: &Path) -> Option<PathBuf> {
+    Some(bundle.parent()?.join(".manusterm-update"))
+}
+
+fn mac_old_bundle(bundle: &Path) -> Option<PathBuf> {
+    let name = bundle.file_name()?.to_string_lossy().into_owned();
+    Some(bundle.parent()?.join(format!(".{name}.old")))
+}
+
+/// Swaps the running portable executable: Windows allows renaming a running program but not replacing it.
+fn replace_windows_executable(executable: &Path, downloaded: &Path) -> AppResult<()> {
+    let old = with_suffix(executable, ".old");
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(executable, &old).map_err(|_| "updateWrite")?;
+    if std::fs::rename(downloaded, executable).is_err() {
+        let _ = std::fs::rename(old.as_path(), executable);
+        return Err("updateWrite".into());
+    }
+    Command::new(executable)
+        .spawn()
+        .map_err(|_| "updateInstall")?;
+    Ok(())
+}
+
+fn find_app(folder: &Path) -> Option<PathBuf> {
+    ["ManusTerm.app", "ManusTerm-Portatil/ManusTerm.app"]
+        .iter()
+        .map(|relative| folder.join(relative))
+        .find(|path| path.join("Contents/Info.plist").is_file())
+}
+
+/// Replaces the running bundle with the one in the verified archive, next to it so the rename stays on one volume.
+fn replace_mac_bundle(bundle: &Path, archive: &Path, work: &Path) -> AppResult<()> {
+    let extracted = work.join("extracted");
+    let _ = std::fs::remove_dir_all(&extracted);
+    let mut ditto = Command::new("/usr/bin/ditto");
+    ditto.arg("-x").arg("-k").arg(archive).arg(&extracted);
+    if !ditto.status().map_err(|_| "updateInstall")?.success() {
+        return Err("updateInstall".into());
+    }
+    let app = find_app(&extracted).ok_or("updateInstall")?;
+    let old = mac_old_bundle(bundle).ok_or("updateWrite")?;
+    let _ = std::fs::remove_dir_all(&old);
+    std::fs::rename(bundle, &old).map_err(|_| "updateWrite")?;
+    if std::fs::rename(&app, bundle).is_err() {
+        let _ = std::fs::rename(old.as_path(), bundle);
+        return Err("updateWrite".into());
+    }
+    Command::new("/usr/bin/open")
+        .arg("-n")
+        .arg(bundle)
+        .spawn()
+        .map_err(|_| "updateInstall")?;
+    Ok(())
+}
+
+fn install(expected: &str) -> AppResult<()> {
+    let release = latest_release()?;
+    if release.tag.trim_start_matches('v') != expected {
+        return Err("updateCheck".into());
+    }
+    let edition = current_edition();
+    let name = asset_name(edition, architecture()).ok_or("updateUnsupported")?;
+    let asset = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == name)
+        .ok_or("updateUnsupported")?;
+    if asset.size == 0 || asset.size > MAX_ASSET {
+        return Err("updateDownload".into());
+    }
+    let sums = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == "SHA256SUMS.txt")
+        .ok_or("updateIntegrity")?;
+    let checksums = fetch(&sums.url, MAX_CHECKSUMS, 60)?;
+    let digest = expected_digest(&String::from_utf8_lossy(&checksums), &asset.name)
+        .ok_or("updateIntegrity")?;
+
+    match edition {
+        Edition::WindowsPortable => {
+            let executable = executable()?;
+            let downloaded = with_suffix(&executable, ".download");
+            download(asset, &digest, &downloaded)?;
+            replace_windows_executable(&executable, &downloaded)
+        }
+        Edition::WindowsSetup | Edition::WindowsMsi => {
+            let folder = installer_folder();
+            std::fs::create_dir_all(&folder).map_err(|_| "updateWrite")?;
+            let installer = folder.join(&asset.name);
+            download(asset, &digest, &installer)?;
+            let mut command = if edition == Edition::WindowsMsi {
+                let system = PathBuf::from(
+                    std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from("C:\\Windows")),
+                );
+                let mut command = Command::new(system.join("System32").join("msiexec.exe"));
+                command.arg("/i").arg(installer.as_os_str()).arg("/passive");
+                command
+            } else {
+                // Passive mode shows progress without questions; the installer closes the running app itself.
+                let mut command = Command::new(installer.as_os_str());
+                command.args(["/P", "/R"]);
+                command
+            };
+            command.spawn().map_err(|_| "updateInstall")?;
+            Ok(())
+        }
+        Edition::MacApp | Edition::MacPortable => {
+            let bundle = bundle().ok_or("updateUnsupported")?;
+            let work = mac_update_folder(&bundle).ok_or("updateWrite")?;
+            let _ = std::fs::remove_dir_all(&work);
+            std::fs::create_dir_all(&work).map_err(|_| "updateWrite")?;
+            let archive = work.join(&asset.name);
+            download(asset, &digest, &archive)?;
+            replace_mac_bundle(&bundle, &archive, &work)
+        }
+        Edition::Unsupported => Err("updateUnsupported".into()),
+    }
+}
+
+/// Downloads, verifies and starts the update, then closes this instance so the new version can take over.
+#[tauri::command]
+pub async fn update_install(app: AppHandle, version: String) -> AppResult<()> {
+    let (_, current) = current_version(&app);
+    if parse_version(&version).is_none_or(|requested| requested <= current) {
+        return Err("updateCheck".into());
+    }
+    tokio::task::spawn_blocking(move || install(&version))
+        .await
+        .map_err(|_| "updateInstall")??;
+    app.exit(0);
+    Ok(())
+}
+
+/// Removes what a previous update left behind. On Windows the old portable executable can only be deleted
+/// once the previous instance has exited, so this also waits, briefly, for that instance to close.
+pub fn finish_pending_update() {
+    if let Ok(executable) = std::env::current_exe() {
+        let _ = std::fs::remove_file(with_suffix(&executable, ".download"));
+        let old = with_suffix(&executable, ".old");
+        for _ in 0..50 {
+            if !old.exists() || std::fs::remove_file(&old).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+    if let Some(bundle) = bundle() {
+        if let Some(work) = mac_update_folder(&bundle) {
+            let _ = std::fs::remove_dir_all(work);
+        }
+        if let Some(old) = mac_old_bundle(&bundle) {
+            let _ = std::fs::remove_dir_all(old);
+        }
+    }
+    let _ = std::fs::remove_dir_all(installer_folder());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_release_tags_with_the_package_version() {
+        assert_eq!(parse_version("v0.1.6"), Some((0, 1, 6)));
+        assert_eq!(parse_version("0.2.0-beta.1"), Some((0, 2, 0)));
+        assert_eq!(parse_version("v1.2"), None);
+        assert_eq!(parse_version("v1.2.3.4"), None);
+        assert!(parse_version("v0.1.10") > parse_version("v0.1.9"));
+    }
+
+    #[test]
+    fn selects_the_asset_for_each_edition() {
+        assert_eq!(
+            asset_name(Edition::WindowsPortable, "x86").as_deref(),
+            Some("ManusTerm-Portatil-x86.exe")
+        );
+        assert_eq!(
+            asset_name(Edition::WindowsSetup, "arm64").as_deref(),
+            Some("ManusTerm-Setup-arm64.exe")
+        );
+        assert_eq!(
+            asset_name(Edition::WindowsMsi, "x64").as_deref(),
+            Some("ManusTerm-x64.msi")
+        );
+        assert_eq!(asset_name(Edition::WindowsMsi, "arm64"), None);
+        assert_eq!(
+            asset_name(Edition::MacApp, "arm64").as_deref(),
+            Some("ManusTerm-arm64.app.zip")
+        );
+        assert_eq!(
+            asset_name(Edition::MacPortable, "x64").as_deref(),
+            Some("ManusTerm-Portatil-macOS-x64.zip")
+        );
+        assert_eq!(asset_name(Edition::Unsupported, "x64"), None);
+    }
+
+    #[test]
+    fn accepts_only_assets_from_this_repository() {
+        let release = parse_release(
+            br#"{"tag_name":"v0.1.6","draft":false,"prerelease":false,"body":"Notas",
+            "html_url":"https://github.com/victormbr74-bot/ManusTerm/releases/tag/v0.1.6",
+            "assets":[
+              {"name":"ManusTerm-Setup-x64.exe","size":10,
+               "browser_download_url":"https://github.com/victormbr74-bot/ManusTerm/releases/download/v0.1.6/ManusTerm-Setup-x64.exe"},
+              {"name":"ManusTerm-x64.msi","size":10,
+               "browser_download_url":"https://example.com/ManusTerm-x64.msi"},
+              {"name":"../evil.exe","size":10,
+               "browser_download_url":"https://github.com/victormbr74-bot/ManusTerm/releases/download/v0.1.6/../evil.exe"}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(release.version, (0, 1, 6));
+        assert_eq!(release.notes, "Notas");
+        let names: Vec<_> = release
+            .assets
+            .iter()
+            .map(|asset| asset.name.as_str())
+            .collect();
+        assert_eq!(names, ["ManusTerm-Setup-x64.exe"]);
+        assert!(parse_release(br#"{"tag_name":"v0.2.0","draft":true,"assets":[]}"#).is_err());
+    }
+
+    #[test]
+    fn reads_the_digest_for_one_file() {
+        let digest = "a".repeat(64);
+        let sums = format!(
+            "{digest}  ManusTerm-x64.msi\n{}  ManusTerm-Setup-x64.exe\n",
+            "b".repeat(64)
+        );
+        assert_eq!(expected_digest(&sums, "ManusTerm-x64.msi"), Some(digest));
+        assert_eq!(expected_digest(&sums, "ManusTerm-arm64.dmg"), None);
+        assert_eq!(
+            expected_digest("zz  ManusTerm-x64.msi", "ManusTerm-x64.msi"),
+            None
+        );
+    }
+
+    #[test]
+    fn hashes_files_with_sha256() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"abc").unwrap();
+        assert_eq!(
+            file_digest(&path).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+}

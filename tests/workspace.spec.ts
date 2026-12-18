@@ -426,6 +426,9 @@ test('copies and pastes from the terminal keyboard while keeping Ctrl+C as an in
   const word = await line.locator('span').first().boundingBox();
   expect(word).not.toBeNull();
   await page.mouse.dblclick(word!.x + 4, word!.y + 5);
+  // Copy on select fills the clipboard before any shortcut.
+  await expect.poll(async () => (await clipboard()).copied).toBe('SELECAO_TESTE');
+  await page.evaluate(() => { (window as Window & { clipboardFixture: { copied: string } }).clipboardFixture.copied = ''; });
   await page.keyboard.press('Control+c');
   await expect.poll(async () => (await clipboard()).copied).toBe('SELECAO_TESTE');
   await page.keyboard.press('Control+v');
@@ -438,6 +441,11 @@ test('copies and pastes from the terminal keyboard while keeping Ctrl+C as an in
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: 'Colar no terminal', exact: true }).click();
   await expect.poll(async () => (await clipboard()).received.at(-1)).toBe('uma\rduas');
+  await page.evaluate(() => {
+    (window as Window & { clipboardFixture: { pasted: string } }).clipboardFixture.pasted = 'botao direito';
+  });
+  await line.click({ button: 'right' });
+  await expect.poll(async () => (await clipboard()).received.at(-1)).toBe('botao direito');
 });
 
 test('forwards editing keys with the terminal settings and applies prompt highlights to live output', async ({ page }) => {

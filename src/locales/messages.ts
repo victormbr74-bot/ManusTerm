@@ -7,6 +7,8 @@ const pt = {
   serverBackspace: 'Backspace neste servidor', keyboardInherit: 'Usar padrão geral', keyboardTelnetErase: 'Apagar caractere (Telnet EC)',
   serverBackspaceHelp: 'Use Shift+Backspace para testar o outro código de Backspace. A opção escolhida aqui é aplicada nesta sessão e nas próximas conexões com este servidor.',
   terminalKeyboardHelp: 'Em Automático, o Backspace acompanha a solicitação do terminal. O padrão é Ctrl+H no Telnet direto e DEL nas demais sessões. Para equipamentos acessados por Telnet dentro de uma sessão SSH, selecione Ctrl+H se o dispositivo exigir esse código.',
+  terminalMouse: 'Mouse no terminal', copyOnSelect: 'Copiar automaticamente o texto selecionado', rightClickPaste: 'Colar com o botão direito do mouse',
+  terminalMouseHelp: 'Os atalhos de copiar e colar do teclado continuam funcionando com essas opções ligadas ou desligadas.',
   keepAlive: 'Manter sessão ativa', keepAliveCharacter: 'Caractere para enviar', keepAliveSeconds: 'Intervalo em segundos',
   keepAliveHelp: 'Use um espaço, uma letra ou um símbolo. O envio começa após o intervalo sem digitação e vale para esta sessão.',
   keepAliveServerHelp: 'Use um espaço, uma letra ou um símbolo. O envio começa após o intervalo sem digitação e é ativado automaticamente nas próximas conexões com este servidor.',
@@ -96,6 +98,8 @@ const en: typeof pt = {
   serverBackspace: 'Backspace for this server', keyboardInherit: 'Use global setting', keyboardTelnetErase: 'Erase character (Telnet EC)',
   serverBackspaceHelp: 'Use Shift+Backspace to test the other Backspace code. This setting applies to this session and future connections to this server.',
   terminalKeyboardHelp: 'In Automatic mode, Backspace follows terminal requests. It defaults to Ctrl+H for direct Telnet and DEL in other sessions. For Telnet inside an SSH session, select Ctrl+H if the device expects it.',
+  terminalMouse: 'Terminal mouse', copyOnSelect: 'Copy selected text automatically', rightClickPaste: 'Paste with the right mouse button',
+  terminalMouseHelp: 'The keyboard copy and paste shortcuts keep working whether these options are on or off.',
   keepAlive: 'Keep session active', keepAliveCharacter: 'Character to send', keepAliveSeconds: 'Interval in seconds',
   keepAliveHelp: 'Enter a space, letter or symbol. Sending starts after this interval of keyboard inactivity and applies to this session.',
   keepAliveServerHelp: 'Enter a space, letter or symbol. Sending starts after this interval of keyboard inactivity and is enabled automatically on future connections to this server.',
@@ -236,6 +240,12 @@ const errors: Record<string, [string, string]> = {
   transcriptTooLarge: ['O histórico excede 4 MiB.', 'The terminal history exceeds 4 MiB.'],
   transcriptExists: ['Escolha um nome livre. O arquivo selecionado já existe.', 'Choose another name. The selected file already exists.'],
   clipboard: ['Não foi possível acessar a área de transferência. Use o atalho do sistema.', 'Could not access the clipboard. Use the system shortcut.'],
+  updateCheck: ['Não foi possível consultar as versões no GitHub. Verifique a conexão com a internet e tente de novo.', 'Could not check the releases on GitHub. Check the internet connection and try again.'],
+  updateDownload: ['O download da atualização falhou. Nada foi alterado.', 'The update download failed. Nothing was changed.'],
+  updateIntegrity: ['O arquivo baixado não confere com o SHA-256 publicado e foi descartado. Nada foi alterado.', 'The downloaded file does not match the published SHA-256 and was discarded. Nothing was changed.'],
+  updateWrite: ['Sem permissão para gravar na pasta do ManusTerm. Mova-o para uma pasta gravável ou atualize manualmente.', 'No permission to write to the ManusTerm folder. Move it to a writable folder or update manually.'],
+  updateInstall: ['Não foi possível iniciar a nova versão. Abra-a manualmente.', 'Could not start the new version. Open it manually.'],
+  updateUnsupported: ['Esta edição não tem atualização automática. Baixe a nova versão no GitHub.', 'This edition has no automatic updates. Download the new version from GitHub.'],
 };
 
 export type Language = 'pt-BR' | 'en';

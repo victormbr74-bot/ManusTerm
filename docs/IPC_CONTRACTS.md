@@ -21,6 +21,8 @@ A capability `main` autoriza apenas os comandos abaixo para a janela principal. 
 | `profile_save` | `profile` com id opcional | Perfil normalizado e id |
 | `profile_delete` | `id` | Vazio |
 | `securecrt_sessions_pick` | Vazio. Abre o seletor nativo de pasta | `{files:[{path,text}],limited}` com até 2000 `.ini` de 1 MiB (32 MiB no total, 16 níveis, sem seguir links) ou nulo se cancelado |
+| `update_check` | Vazio. Consulta `releases/latest` do repositório no GitHub | `{current,latest,available,installable,edition,notes,page}` |
+| `update_install` | `version` igual à mais recente e maior que a atual | Vazio. Baixa o pacote da edição em uso, confere o SHA-256 com `SHA256SUMS.txt`, aplica e encerra o app |
 | `transcript_save` | `transcript` UTF-8, máximo de 4 MiB | `true` salvo, `false` cancelado |
 
 `dimensions` aceita 2–1000 colunas e 2–500 linhas. `terminal_start` aceita `local` com `shell`, `ssh` com `endpoint`, `username`, `auth` e o tipo `term`, ou `telnet` com `endpoint` e `acknowledged`. O modo SSH pode ser `auto` ou `key` com caminho e senha da chave. Um perfil contém `terminal` com tipo, dimensões iniciais e o tamanho do histórico em linhas.

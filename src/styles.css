@@ -336,3 +336,12 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
   .top-menu > button { padding: 0 4px; }
   .quick-connect { min-width: 0; }
 }
+
+.update-dialog { display: grid; gap: 10px; padding: 0 var(--dialog-padding) 12px; }
+.update-dialog .dialog-copy { padding: var(--dialog-padding) 0 0; color: var(--ink); }
+.update-dialog .settings-help, .update-dialog .form-error { margin: 0; }
+.update-dialog h3 { margin: 4px 0 6px; font-size: 13px; }
+.update-dialog .preference-check { display: flex; gap: 6px; align-items: center; }
+.update-notes { max-height: 220px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--field); white-space: pre-wrap; font: 12px/1.5 inherit; }
+.update-link { user-select: all; word-break: break-all; }

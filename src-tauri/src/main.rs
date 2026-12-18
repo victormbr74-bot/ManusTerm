@@ -10,6 +10,7 @@ mod session;
 mod session_log;
 mod session_script;
 mod sftp;
+mod updater;
 
 use std::{io::Write, path::PathBuf, sync::Arc};
 
@@ -368,6 +369,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            updater::finish_pending_update();
             #[cfg(all(windows, feature = "portable"))]
             if let Err(error) = open_portable_workspace(app) {
                 let handle = app.handle().clone();
@@ -434,7 +436,9 @@ fn main() {
             profile_save,
             profile_delete,
             transcript_save,
-            securecrt::securecrt_sessions_pick
+            securecrt::securecrt_sessions_pick,
+            updater::update_check,
+            updater::update_install
         ])
         .run(context)
         .expect("could not start ManusTerm");

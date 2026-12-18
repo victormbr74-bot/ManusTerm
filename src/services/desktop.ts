@@ -27,8 +27,15 @@ export type SshPrompt = { round: number } & (
 export type TerminalControl = SshPrompt | { kind: 'ready'; round: 0 };
 export type SftpListing = { path: string; entries: { name: string; directory: boolean; file: boolean; size?: number }[]; limited: boolean };
 
+export type UpdateEdition = 'windowsPortable' | 'windowsSetup' | 'windowsMsi' | 'macApp' | 'macPortable' | 'unsupported';
+export type UpdateInfo = {
+  current: string; latest: string; available: boolean; installable: boolean; edition: UpdateEdition; notes: string; page: string;
+};
+
 export const native = isTauri;
 export const desktop = {
+  checkUpdate: () => invoke<UpdateInfo>('update_check'),
+  installUpdate: (version: string) => invoke<void>('update_install', { version }),
   start: (request: Connection, { cols, rows }: Dimensions = defaultSshTerminal) =>
     invoke<Start>('terminal_start', { request, dimensions: { cols, rows } }),
   clone: (id: number, { cols, rows }: Dimensions = defaultSshTerminal) =>

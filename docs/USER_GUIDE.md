@@ -46,6 +46,8 @@ A confirmação de múltiplas linhas antecede o envio. A exportação grava o te
 
 Com o terminal em foco, **Ctrl+C** copia uma seleção e **Ctrl+V** cola. **Ctrl+Shift+C** e **Ctrl+Shift+V** também funcionam. Use **Ctrl+C** sem seleção para interromper o programa em execução no terminal.
 
+Ao selecionar texto com o mouse, ele já vai para a área de transferência, sem precisar de **Ctrl+C**. Um clique com o botão direito no terminal cola o conteúdo da área de transferência; colagens com várias linhas pedem confirmação, como no **Ctrl+V**. As duas opções ficam em **Configurações → Teclado → Mouse no terminal** e podem ser ligadas ou desligadas separadamente. No macOS, o sistema pode mostrar um botão **Colar** para confirmar a leitura da área de transferência.
+
 Use **Terminal → Teclado do terminal** para ajustar Backspace e Delete. **Backspace neste servidor** salva a escolha para o mesmo endereço, protocolo e porta. Se Backspace não apagar, **Shift+Backspace** testa o outro código. No Telnet direto, a opção **Apagar caractere (Telnet EC)** também envia o comando de edição do protocolo. No modo automático, o Backspace acompanha o modo solicitado pelo terminal, com Ctrl+H como padrão no Telnet direto e DEL nas demais sessões. [RFC 854](https://www.rfc-editor.org/rfc/rfc854.html)
 
 Em **Exibir**, alterne entre tema escuro e claro. Em **Configurações → Aparência**, escolha uma paleta para o terminal ou acompanhe a aparência da interface. **Preto clássico**, **Fundo creme** e **Verde sobre preto** são inspiradas nos esquemas do SecureCRT. Ajuste a cor do texto e do fundo individualmente. **Restaurar cores do tema** reaplica os valores da paleta selecionada.
@@ -87,3 +89,14 @@ A janela localiza em cada sessão o prompt mais recente até a posição atual e
 - **Grupo único de guias** reúne as duas divisões abertas por **Dividir em colunas** ou **Dividir em linhas** no menu **Ações**. A opção fica disponível quando essa divisão está ativa.
 
 Nos mosaicos e na cascata, os cabeçalhos trazem controles para minimizar, maximizar, restaurar e fechar painéis. Para reabrir um painel minimizado, selecione a sessão na lista do menu **Janela**. O ManusTerm lembra o último modo escolhido.
+
+## Atualizações
+
+Alguns segundos depois de abrir, o ManusTerm consulta a versão mais recente publicada em [Releases do GitHub](https://github.com/victormbr74-bot/ManusTerm/releases). Se houver uma versão nova, ele mostra as novidades e três opções: **Agora não**, **Ignorar esta versão** e **Baixar e atualizar**. Para consultar a qualquer momento, use **Arquivo → Verificar atualizações…**. A caixa **Verificar atualizações ao iniciar** desliga a consulta automática.
+
+- **Baixar e atualizar** baixa o pacote da mesma edição em uso e confere o SHA-256 com o `SHA256SUMS.txt` publicado na versão. Se não conferir, o arquivo é descartado e nada muda.
+- **Portátil do Windows**: o `ManusTerm.exe` é trocado na própria pasta e a nova versão abre sozinha. A pasta `ManusTermData` é mantida.
+- **Instalador do Windows** (setup ou MSI): o instalador novo abre em seguida. Se o ManusTerm não reabrir sozinho ao final, abra-o normalmente.
+- **macOS** (aplicativo ou portátil): o `ManusTerm.app` é trocado no mesmo lugar e a nova versão abre sozinha. Um app aberto direto da imagem `.dmg` não pode ser atualizado; copie-o antes para **Aplicativos**.
+- O ManusTerm fecha para concluir a atualização, encerrando as sessões abertas.
+- A consulta usa a API pública do GitHub, sem enviar dados do usuário. Ela precisa de acesso à internet e do `curl` do sistema, presente no Windows 10 1803 ou mais novo e no macOS.
