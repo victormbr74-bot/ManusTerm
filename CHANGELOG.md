@@ -1,5 +1,10 @@
 # Histórico
 
+## Não publicado
+
+- Um clique no robô consulta a atualização: ele fica em dúvida e responde no balão se está tudo em dia, se há versão nova ou se não conseguiu consultar, lembrando que dois cliques o desativam.
+- Aviso de versão nova mais visível: balão "Nova versão X! Clique em mim", pulinho a cada meio minuto até ser visto e novo aviso a cada consulta, agora de hora em hora, se a versão foi adiada.
+
 ## 0.1.12
 
 - Download da atualização na VPN corporativa: a janela oculta do navegador usa a pasta de dados da edição portátil, e entra um novo caminho pelo próprio Windows (proxy do sistema com PAC e login do Windows) antes do curl. O erro mostra o motivo de cada caminho.

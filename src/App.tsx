@@ -11,7 +11,7 @@ import { workspaceMessages } from './locales/workspace';
 import { secureCrtMessages } from './locales/securecrt';
 import { SecureCrtImportDialog } from './components/SecureCrtImport';
 import { Mascot } from './components/Mascot';
-import { mascotSignal } from './mascot';
+import { mascotSay, mascotSignal } from './mascot';
 import { UpdateDialog, type UpdateTiming } from './components/UpdateDialog';
 import { updateMessages } from './locales/updates';
 import { defaultSshTerminal, desktop, native, type Connection, type Profile, type SerialSettings, type Shell, type TerminalControl,
@@ -201,24 +201,24 @@ export default function App() {
   useEffect(() => { storePreference('manusterm.updates', JSON.stringify(updates)); }, [updates]);
   // A check a few seconds after start, so it never delays opening the window, then every six hours. A new version
   // is announced by the robot and by a mark on the version button; nothing opens by itself.
-  const autoUpdate = useRef(updates);
+  const autoUpdate = useRef({ ...updates, staged: undefined as string | undefined });
   useEffect(() => {
     if (!native() || navigator.webdriver) return;
     const check = () => {
       if (!autoUpdate.current.auto) return;
       desktop.checkUpdate().then(info => {
-        if (info?.available !== true || info.latest === autoUpdate.current.skipped) return;
-        setAvailableUpdate(current => {
-          if (current?.latest !== info.latest) setUpdateSeen(false);
-          return info;
-        });
+        const { skipped, staged } = autoUpdate.current;
+        if (info?.available !== true || info.latest === skipped || info.latest === staged) return;
+        // Found again an hour later, a version the user postponed is announced again by the robot.
+        setAvailableUpdate(info);
+        setUpdateSeen(false);
       }).catch(() => undefined);
     };
     const first = window.setTimeout(check, 8000);
-    const periodic = window.setInterval(check, 6 * 60 * 60 * 1000);
+    const periodic = window.setInterval(check, 60 * 60 * 1000);
     return () => { window.clearTimeout(first); window.clearInterval(periodic); };
   }, []);
-  useEffect(() => { autoUpdate.current = updates; }, [updates]);
+  useEffect(() => { autoUpdate.current = { ...updates, staged: updateStaged }; }, [updates, updateStaged]);
   useEffect(() => {
     storePreference(keyMapPreference, keyMap ? JSON.stringify(keyMap) : null);
   }, [keyMap]);
@@ -301,6 +301,28 @@ export default function App() {
       mascotSignal('confused');
       setNotice(undefined);
       openSheet({ type: 'update', error });
+    }
+  }
+  /** A check the user asked the robot for: the answer comes in the robot's bubble, not in a dialog. */
+  async function robotCheck() {
+    const disable = w.mascotHints.disable;
+    if (!native()) { mascotSay(`${w.mascotCheckFailed} ${disable}`); return; }
+    try {
+      const info = await desktop.checkUpdate();
+      if (info.available && info.latest !== updateStaged) {
+        // Asked for explicitly, a version skipped earlier is shown again; the robot's alert takes over the bubble.
+        setAvailableUpdate(info);
+        setUpdateSeen(false);
+      } else if (info.available) {
+        mascotSignal('happy');
+        mascotSay(`${u.stagedButton(info.latest)}. ${disable}`, 6000);
+      } else {
+        mascotSignal('happy');
+        mascotSay(`${w.mascotUpToDate(info.current)} ${disable}`, 6000);
+      }
+    } catch {
+      mascotSignal('sad');
+      mascotSay(`${w.mascotCheckFailed} ${disable}`, 7000);
     }
   }
   async function installUpdate(info: UpdateInfo, when: UpdateTiming) {
@@ -1036,7 +1058,7 @@ export default function App() {
               </button>}<button className="icon-button tab-close" aria-label={`${m.closeTab} ${tab.title}`} onClick={() => closeTab(tab.id)}><X size={14} /></button>
             </div>)}
           </div>
-          <Mascot label={w.mascot} moods={w.mascotMoods} onUpdate={() => void checkForUpdates()} active={count > 0} hints={w.mascotHints}
+          <Mascot label={w.mascot} moods={w.mascotMoods} onUpdate={() => void checkForUpdates()} onCheck={() => void robotCheck()} active={count > 0} hints={w.mascotHints}
             update={availableUpdate && !updateSeen ? w.mascotUpdate(availableUpdate.latest) : undefined} />
           <button className="icon-button new-tab" title={m.local} aria-label={m.local} onClick={() => void startLocal()}><Plus size={18} /></button>
           <details className="shell-menu"><summary className="icon-button" aria-label={m.menu} title={m.local}><ChevronDown size={14} /></summary>
@@ -1132,8 +1154,8 @@ export default function App() {
           {activeTab && <span>{activeTab.protocol === 'local' ? m.local : activeTab.protocol.toUpperCase()}
           {activeTab.protocol === 'ssh' && ` · ${activeTab.profile?.terminal?.term ?? defaultSshTerminal.term}`} · UTF-8</span>}<span>ManusTerm {version}</span>
           <button className={availableUpdate ? 'version-button has-update' : 'version-button'} onClick={() => void checkForUpdates()}
-            title={updateStaged ? u.stagedButton(updateStaged) : availableUpdate ? w.mascotUpdate(availableUpdate.latest) : w.versionButton}
-            aria-label={availableUpdate ? `${w.versionButton}: ${w.mascotUpdate(availableUpdate.latest)}` : w.versionButton}>
+            title={updateStaged ? u.stagedButton(updateStaged) : availableUpdate ? `${u.availableTitle}: ManusTerm ${availableUpdate.latest}` : w.versionButton}
+            aria-label={availableUpdate ? `${w.versionButton}: ${u.availableTitle} (ManusTerm ${availableUpdate.latest})` : w.versionButton}>
             <ArrowUpCircle size={13} /></button></div>
       </div>
     </footer>

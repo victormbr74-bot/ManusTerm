@@ -32,6 +32,20 @@ export function onMascotSignal(listener: (signal: MascotSignal) => void) {
   return () => bus.removeEventListener('signal', handler);
 }
 
+/** Makes the robot say something in its bubble for a while (for example the result of an update check). */
+export function mascotSay(text: string, duration = 5000) {
+  bus.dispatchEvent(new CustomEvent<{ text: string; duration: number }>('say', { detail: { text, duration } }));
+}
+
+export function onMascotSay(listener: (text: string, duration: number) => void) {
+  const handler = (event: Event) => {
+    const { text, duration } = (event as CustomEvent<{ text: string; duration: number }>).detail;
+    listener(text, duration);
+  };
+  bus.addEventListener('say', handler);
+  return () => bus.removeEventListener('say', handler);
+}
+
 export type MascotState = { reaction?: Reaction; reactionUntil: number; activeAt: number };
 
 /** `wake` is false for the robot's own idle whims, which must not keep it from falling asleep. */

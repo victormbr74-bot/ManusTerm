@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { clampToWindow, clickAction, COLOR_EVERY, gazeToward, mascotColors, mascotMood, mascotSignal, nextMascotState,
-  onMascotSignal, randomSpot, SLEEP_AFTER, walkDuration, YAWN_BEFORE_SLEEP, type MascotMood, type MascotSignal, type MascotState,
+  onMascotSay, onMascotSignal, randomSpot, SLEEP_AFTER, walkDuration, YAWN_BEFORE_SLEEP, type MascotMood, type MascotSignal, type MascotState,
   type Point, type Reaction } from '../mascot';
 import { storedPreference, storePreference } from '../preference-storage';
 import { eatCursor, Loot, pickPrank, pickVictim, PRANK_CHANCE, QUIET_BEFORE_PRANK } from '../mascot-pranks';
@@ -9,7 +9,6 @@ const HIBERNATION_PREFERENCE = 'manusterm.mascotHibernating';
 /** Clicks closer than this count as one double or triple click. */
 const CLICK_WINDOW = 320;
 const HINT_TIME = 3200;
-const clickReactions: Reaction[] = ['happy', 'love', 'laughing', 'wink', 'surprised', 'curious', 'embarrassed', 'proud'];
 
 const SIZE = 34;
 /** Eye centres on the 40×40 drawing; the body block spans x 8–32 and y 10–26. */
@@ -123,9 +122,11 @@ export function MascotFace({ mood, look, blink }: { mood: MascotMood; look: Poin
  * put it into hibernation (still, in its place) and wake it again, three make it jump for joy. Its colour changes
  * now and then.
  */
-export function Mascot({ label, moods, update, onUpdate, active, hints }: {
+export function Mascot({ label, moods, update, onUpdate, onCheck, active, hints }: {
   label: string; moods: Record<MascotMood, string>; update?: string; onUpdate: () => void; active: boolean;
-  hints: { disable: string; wake: string };
+  /** Asks for an update check; the answer comes back through `mascotSay`. */
+  onCheck: () => void;
+  hints: { disable: string; wake: string; checking: string };
 }) {
   const [hibernating, setHibernating] = useState(() => storedPreference(HIBERNATION_PREFERENCE) === 'true');
   const [hint, setHint] = useState<string>();
@@ -277,8 +278,8 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
       }
     });
   }
-  const actions = useRef({ wander, goHome, react, prankScene, endPrank });
-  actions.current = { wander, goHome, react, prankScene, endPrank };
+  const actions = useRef({ wander, goHome, react, prankScene, endPrank, showHint });
+  actions.current = { wander, goHome, react, prankScene, endPrank, showHint };
 
   useEffect(() => onMascotSignal(signal => actions.current.react(signal)), []);
 
@@ -311,12 +312,21 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
     actions.current.endPrank();
   }, []);
 
-  // A new update gets a celebration first; the alert stays afterwards until the user opens the version window.
+  // A new update gets a celebration first; the alert and its bubble stay afterwards until the user opens the
+  // version window, and a hop every half minute keeps reminding.
   useEffect(() => {
     if (!update) return;
+    actions.current.endPrank();
+    setHint(undefined);
     actions.current.react('excited');
     if (live.current.mode !== 'home') actions.current.goHome();
+    const remind = window.setInterval(() => {
+      if (!document.hidden && live.current.mood === 'alert') actions.current.react('excited', false);
+    }, 30_000);
+    return () => window.clearInterval(remind);
   }, [update]);
+  // What the app asks the robot to say, such as the answer to an update check.
+  useEffect(() => onMascotSay((text, duration) => actions.current.showHint(text, duration)), []);
 
   // Re-render exactly when the mood can change: at the end of a reaction, at the yawn and when the robot falls asleep.
   useEffect(() => {
@@ -427,10 +437,10 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
     later(1500, goHome);
   }
 
-  function showHint(text: string) {
+  function showHint(text: string, duration = HINT_TIME) {
     window.clearTimeout(hintTimer.current);
     setHint(text);
-    hintTimer.current = window.setTimeout(() => setHint(undefined), HINT_TIME);
+    hintTimer.current = window.setTimeout(() => setHint(undefined), duration);
   }
   /** Waits a moment after each click to tell a single click from a double or triple one. */
   function countClick() {
@@ -455,8 +465,10 @@ export function Mascot({ label, moods, update, onUpdate, active, hints }: {
       } else if (update) {
         onUpdate();
       } else {
-        react(pick(clickReactions));
-        showHint(hints.disable);
+        // A single click is a question: the robot wonders, checks GitHub and answers in its bubble.
+        react('confused');
+        showHint(`${hints.checking} ${hints.disable}`, 30_000);
+        onCheck();
       }
     }, CLICK_WINDOW);
   }

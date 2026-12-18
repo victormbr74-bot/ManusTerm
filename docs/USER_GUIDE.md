@@ -92,7 +92,7 @@ Nos mosaicos e na cascata, os cabeçalhos trazem controles para minimizar, maxim
 
 ## Atualizações
 
-Alguns segundos depois de abrir, e depois a cada seis horas, o ManusTerm consulta a versão mais recente publicada em [Releases do GitHub](https://github.com/victormbr74-bot/ManusTerm/releases). Se houver uma versão nova, o robô ao lado do **+** fica em alerta com um balão **Nova versão X!** e o botão ao lado de **ManusTerm** na barra inferior ganha uma marca. Clique no robô ou nesse botão para abrir a janela com a versão atual, a versão disponível, as novidades e três opções: **Agora não**, **Ignorar esta versão** e **Baixar e atualizar**. O mesmo botão e **Arquivo → Verificar atualizações…** consultam a qualquer momento. A caixa **Verificar atualizações ao iniciar** desliga a consulta automática.
+Alguns segundos depois de abrir, e depois a cada hora, o ManusTerm consulta a versão mais recente publicada em [Releases do GitHub](https://github.com/victormbr74-bot/ManusTerm/releases). Se houver uma versão nova, o robô ao lado do **+** fica em alerta com o balão **Nova versão X! Clique em mim** e dá um pulinho a cada meio minuto até você olhar; se você escolher **Agora não**, ele avisa de novo na próxima consulta, uma hora depois. O botão ao lado de **ManusTerm** na barra inferior também ganha uma marca. Clique no robô ou nesse botão para abrir a janela com a versão atual, a versão disponível, as novidades e três opções: **Agora não**, **Ignorar esta versão** e **Baixar e atualizar**. O mesmo botão e **Arquivo → Verificar atualizações…** consultam a qualquer momento. A caixa **Verificar atualizações ao iniciar** desliga a consulta automática.
 
 - **Baixar e atualizar** baixa o pacote da mesma edição em uso e confere o SHA-256 com o `SHA256SUMS.txt` publicado na versão. Se não conferir, o arquivo é descartado e nada muda.
 - **Portátil do Windows**: o `ManusTerm.exe` é trocado na própria pasta e a nova versão abre sozinha. A pasta `ManusTermData` é mantida.
@@ -106,7 +106,7 @@ Alguns segundos depois de abrir, e depois a cada seis horas, o ManusTerm consult
 
 O robô ao lado do **+** acompanha você: olha para o mouse, pisca e de vez em quando passeia pela janela e muda de cor. Sem nenhuma sessão ativa ele dorme; com sessão ativa fica acordado e só boceja e dorme depois de 1 minuto sem você usar o teclado ou o mouse. Arrastado para outro lugar, fica assustado e volta andando; depois de um passeio longo no mouse, fica tonto.
 
-- **Um clique**: ele reage com uma emoção e avisa que dois cliques o desativam. Com uma versão nova disponível, um clique abre a janela de versão.
+- **Um clique**: ele fica em dúvida, consulta o GitHub e responde no balão: "tudo em dia", "não consegui consultar" ou o aviso de versão nova. O balão também lembra que dois cliques o desativam. Com uma versão nova já anunciada, um clique abre a janela de versão.
 - **Dois cliques**: ele hiberna, cinza e parado no lugar, até receber dois cliques de novo. A escolha fica salva.
 - **Três cliques**: ele pula de felicidade.
 
