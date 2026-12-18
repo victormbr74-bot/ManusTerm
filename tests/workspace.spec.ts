@@ -444,7 +444,8 @@ test('copies and pastes from the terminal keyboard while keeping Ctrl+C as an in
   await page.evaluate(() => {
     (window as Window & { clipboardFixture: { pasted: string } }).clipboardFixture.pasted = 'botao direito';
   });
-  await line.click({ button: 'right' });
+  // xterm layers sit over the rows, so click by coordinates as the double-click above does.
+  await page.mouse.click(word!.x + 4, word!.y + 5, { button: 'right' });
   await expect.poll(async () => (await clipboard()).received.at(-1)).toBe('botao direito');
 });
 
