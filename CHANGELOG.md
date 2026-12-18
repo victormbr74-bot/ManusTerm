@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.10
 
 - Atualizações em redes com proxy por script automático (PAC), como a VPN corporativa: a consulta e o download passam a usar a mesma rede do navegador (WebView2), com o curl como alternativa, que agora também lê o PAC e tenta os proxies dele.
 
