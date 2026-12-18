@@ -1,10 +1,10 @@
 # Histórico
 
-## Não publicado
+## 0.1.7
 
 - Robô redesenhado em blocos, verde-azulado, com 20 emoções: reage aos eventos do terminal e por conta própria, boceja antes de dormir e fica tonto quando é arrastado por muito tempo.
 - Avisos de atualização pelo robô: quando há versão nova no GitHub, ele fica em alerta com um balão; um clique abre a janela de versão. A consulta se repete a cada seis horas.
-- Botão ao lado de "ManusTerm 0.1.6" na barra inferior abre a janela com a versão atual e a disponível, com uma marca quando há atualização.
+- Botão ao lado de "ManusTerm" e da versão na barra inferior abre a janela com a versão atual e a disponível, com uma marca quando há atualização.
 
 ## 0.1.6
 
