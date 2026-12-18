@@ -1036,7 +1036,7 @@ export default function App() {
               </button>}<button className="icon-button tab-close" aria-label={`${m.closeTab} ${tab.title}`} onClick={() => closeTab(tab.id)}><X size={14} /></button>
             </div>)}
           </div>
-          <Mascot label={w.mascot} moods={w.mascotMoods} onUpdate={() => void checkForUpdates()}
+          <Mascot label={w.mascot} moods={w.mascotMoods} onUpdate={() => void checkForUpdates()} active={count > 0} hints={w.mascotHints}
             update={availableUpdate && !updateSeen ? w.mascotUpdate(availableUpdate.latest) : undefined} />
           <button className="icon-button new-tab" title={m.local} aria-label={m.local} onClick={() => void startLocal()}><Plus size={18} /></button>
           <details className="shell-menu"><summary className="icon-button" aria-label={m.menu} title={m.local}><ChevronDown size={14} /></summary>

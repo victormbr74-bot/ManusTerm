@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampToWindow, gazeToward, mascotMood, mascotSignal, nextMascotState, onMascotSignal, randomSpot, REACTION_TIME, reactions,
+import { clampToWindow, clickAction, gazeToward, mascotColors, mascotMood, mascotSignal, nextMascotState, onMascotSignal, randomSpot, REACTION_TIME, reactions,
   SLEEP_AFTER, walkDuration, YAWN_BEFORE_SLEEP, type MascotSignal } from './mascot';
 
 describe('tab bar robot', () => {
@@ -26,6 +26,20 @@ describe('tab bar robot', () => {
     const excited = nextMascotState(state, 'excited', 1000);
     expect(mascotMood(excited, 1500, true)).toBe('excited');
     expect(mascotMood(excited, 1000 + REACTION_TIME, true)).toBe('alert');
+  });
+
+  it('sleeps without an active session and after a minute without the user, and reads clicks', () => {
+    const state = { reactionUntil: 0, activeAt: 0 };
+    expect(SLEEP_AFTER).toBe(60_000);
+    expect(mascotMood(state, 1000, false, false)).toBe('sleeping');
+    expect(mascotMood(state, 1000, false, true)).toBe('awake');
+    expect(mascotMood(state, 59_999, false, true)).toBe('sleepy');
+    expect(mascotMood(state, 60_000, false, true)).toBe('sleeping');
+    // A reaction shows even without a session; an update keeps it on alert.
+    expect(mascotMood(nextMascotState(state, 'happy', 500), 1000, false, false)).toBe('happy');
+    expect(mascotMood(state, 1000, true, false)).toBe('alert');
+    expect([1, 2, 3, 5].map(clickAction)).toEqual(['react', 'hibernate', 'jump', 'jump']);
+    expect(new Set(mascotColors.map(color => color.body)).size).toBe(mascotColors.length);
   });
 
   it('keeps falling asleep after its own idle reactions', () => {

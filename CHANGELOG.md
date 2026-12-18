@@ -1,5 +1,10 @@
 # Histórico
 
+## Não publicado
+
+- Robô: um clique reage e mostra como desativá-lo, dois cliques o deixam hibernando (cinza e parado, até novos dois cliques) e três cliques o fazem pular de felicidade. A cor muda de tempos em tempos.
+- O robô dorme quando não há sessão ativa e, com sessão, só depois de 1 minuto sem teclado ou mouse do usuário. A saída do terminal e o keep-alive não o mantêm mais acordado.
+
 ## 0.1.8
 
 - Atualização sem derrubar as sessões: "Instalar ao fechar" baixa e confere a nova versão agora e a instala quando o ManusTerm é fechado. "Atualizar agora" continua disponível.

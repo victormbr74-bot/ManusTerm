@@ -104,7 +104,13 @@ Alguns segundos depois de abrir, e depois a cada seis horas, o ManusTerm consult
 
 ## O robô
 
-O robô ao lado do **+** acompanha o terminal: olha para o mouse, pisca, boceja e dorme depois de 45 segundos sem atividade, e de vez em quando passeia pela janela. Arrastado para outro lugar, fica assustado e volta andando; depois de um passeio longo no mouse, fica tonto. Ele tem 20 reações:
+O robô ao lado do **+** acompanha você: olha para o mouse, pisca e de vez em quando passeia pela janela e muda de cor. Sem nenhuma sessão ativa ele dorme; com sessão ativa fica acordado e só boceja e dorme depois de 1 minuto sem você usar o teclado ou o mouse. Arrastado para outro lugar, fica assustado e volta andando; depois de um passeio longo no mouse, fica tonto.
+
+- **Um clique**: ele reage com uma emoção e avisa que dois cliques o desativam. Com uma versão nova disponível, um clique abre a janela de versão.
+- **Dois cliques**: ele hiberna, cinza e parado no lugar, até receber dois cliques de novo. A escolha fica salva.
+- **Três cliques**: ele pula de felicidade.
+
+Ele tem 20 reações:
 
 - **Eventos do terminal**: feliz (conexão pronta), triste (sessão encerrada), com raiva (erro), surpreso (sino ou pergunta do servidor), pensando (consultando atualizações), chorando (atualização que falhou), empolgado e em alerta (nova versão disponível).
 - **Por conta própria**: rindo, apaixonado, comemorando, orgulhoso, piscando, curioso (quando o mouse chega perto), confuso, envergonhado, entediado e com sono.

@@ -122,7 +122,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .keymap-editor { margin: 4px 0; }
 .new-tab { margin: auto 1px auto 5px; }
 .mascot-home { flex: 0 0 auto; align-self: center; width: 34px; height: 34px; margin-left: 4px; }
-.mascot { --mascot-color: #2bb3a3; --mascot-shade: #1f8c80; --mascot-ink: #13201f; position: relative; display: grid; place-items: center;
+.mascot { --mascot-color: var(--mascot-base, #2bb3a3); --mascot-shade: var(--mascot-base-shade, #1f8c80); --mascot-ink: #13201f; position: relative; display: grid; place-items: center;
   width: 34px; height: 34px; border-radius: 8px; cursor: grab; touch-action: none; user-select: none;
   transition-property: left, top; transition-timing-function: linear; }
 .mascot[role='button'] { cursor: pointer; }
@@ -131,7 +131,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .mascot.is-dragging { cursor: grabbing; animation: mascot-dangle .7s ease-in-out infinite; }
 .mascot.is-walking { animation: mascot-walk .42s ease-in-out infinite; }
 .mascot svg { overflow: visible; }
-.mascot-block { fill: var(--mascot-color); }
+.mascot-block { fill: var(--mascot-color); transition: fill 1.2s ease; }
 .mascot-leg, .mascot-arm { fill: var(--mascot-shade); }
 .mascot-ink, .mascot-exclaim rect, .mascot-dots circle { fill: var(--mascot-ink); }
 .mascot-stroke { fill: none; stroke: var(--mascot-ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -180,10 +180,10 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
 .mascot-angry .mascot-body { animation: mascot-shake .12s linear 8; }
 .mascot-dizzy .mascot-body { animation: mascot-sway .7s ease-in-out 4; }
 .mascot-wink .mascot-body { transform: rotate(5deg); transition: transform .3s; }
-.mascot-bubble { position: absolute; top: calc(100% + 4px); right: -4px; z-index: 26; padding: 3px 8px; border-radius: 8px;
+.mascot-bubble { position: absolute; top: calc(100% + 4px); left: -4px; z-index: 26; padding: 3px 8px; border-radius: 8px;
   background: var(--alert); color: #1d1600; font: 700 11px/1.3 system-ui, sans-serif; white-space: nowrap; pointer-events: none;
   box-shadow: 0 2px 6px var(--shade); animation: mascot-bob 1.6s ease-in-out infinite; }
-.mascot-bubble::before { content: ''; position: absolute; top: -4px; right: 14px; border: 4px solid transparent; border-top: 0;
+.mascot-bubble::before { content: ''; position: absolute; top: -4px; left: 14px; border: 4px solid transparent; border-top: 0;
   border-bottom-color: var(--alert); }
 @keyframes mascot-walk { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2px) rotate(3deg); } }
 @keyframes mascot-step { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.55); } }
@@ -398,3 +398,7 @@ kbd { font: 11px ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1p
   background: var(--field); white-space: pre-wrap; font: 12px/1.5 inherit; }
 .update-link { user-select: all; word-break: break-all; }
 .update-actions { flex-wrap: wrap; row-gap: 8px; }
+.mascot-hibernating { --mascot-color: #6b7480; --mascot-shade: #4d5560; opacity: .65; }
+.mascot-hibernating, .mascot-hibernating * { animation: none !important; }
+.mascot-hint { background: var(--surface); color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+.mascot-hint::before { border-bottom-color: var(--line); }

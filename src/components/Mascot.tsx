@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { clampToWindow, gazeToward, mascotMood, nextMascotState, onMascotSignal, randomSpot, SLEEP_AFTER, walkDuration,
-  YAWN_BEFORE_SLEEP, type MascotMood, type MascotSignal, type MascotState, type Point, type Reaction } from '../mascot';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { clampToWindow, clickAction, COLOR_EVERY, gazeToward, mascotColors, mascotMood, mascotSignal, nextMascotState,
+  onMascotSignal, randomSpot, SLEEP_AFTER, walkDuration, YAWN_BEFORE_SLEEP, type MascotMood, type MascotSignal, type MascotState,
+  type Point, type Reaction } from '../mascot';
+import { storedPreference, storePreference } from '../preference-storage';
+
+const HIBERNATION_PREFERENCE = 'manusterm.mascotHibernating';
+/** Clicks closer than this count as one double or triple click. */
+const CLICK_WINDOW = 320;
+const HINT_TIME = 3200;
+const clickReactions: Reaction[] = ['happy', 'love', 'laughing', 'wink', 'surprised', 'curious', 'embarrassed', 'proud'];
 
 const SIZE = 34;
 /** Eye centres on the 40×40 drawing; the body block spans x 8–32 and y 10–26. */
@@ -98,6 +106,8 @@ export function MascotFace({ mood, look, blink }: { mood: MascotMood; look: Poin
     case 'alert':
       return <g>{eyes({ look, height: 6, top: 13.2, width: 3 })}<rect className="mascot-ink" x={18.6} y={21.2} width={2.8} height={2} rx={0.6} />
         <g className="mascot-exclaim"><rect x={33} y={1} width={2.4} height={6} rx={1} /><rect x={33} y={8.4} width={2.4} height={2.4} rx={1.2} /></g></g>;
+    case 'hibernating':
+      return <g>{both(x => line(`M${x - 1.8} 17 h3.6`))}{line('M18.6 22 h2.8')}</g>;
     case 'awake':
       return eyes({ look });
   }
@@ -107,11 +117,20 @@ export function MascotFace({ mood, look, blink }: { mood: MascotMood; look: Poin
  * The ManusTerm robot: a small block creature next to the new-tab button. It follows terminal activity, yawns and
  * falls asleep when idle, shows twenty reactions to session events and on its own, looks around, takes walks across
  * the window and walks back home when it is dragged away. When an update is available it stays on alert with a
- * speech bubble, and clicking it opens the version window.
+ * speech bubble, and clicking it opens the version window. Without an active session it sleeps; with one it sleeps
+ * after a minute without keyboard or mouse. One click makes it react and tells how to turn it off, two clicks
+ * put it into hibernation (still, in its place) and wake it again, three make it jump for joy. Its colour changes
+ * now and then.
  */
-export function Mascot({ label, moods, update, onUpdate }: {
-  label: string; moods: Record<MascotMood, string>; update?: string; onUpdate: () => void;
+export function Mascot({ label, moods, update, onUpdate, active, hints }: {
+  label: string; moods: Record<MascotMood, string>; update?: string; onUpdate: () => void; active: boolean;
+  hints: { disable: string; wake: string };
 }) {
+  const [hibernating, setHibernating] = useState(() => storedPreference(HIBERNATION_PREFERENCE) === 'true');
+  const [hint, setHint] = useState<string>();
+  const [color, setColor] = useState(() => Math.floor(Math.random() * mascotColors.length));
+  const clicks = useRef({ count: 0, timer: 0 });
+  const hintTimer = useRef(0);
   const home = useRef<HTMLSpanElement>(null);
   const robot = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<MascotState>(() => ({ reactionUntil: 0, activeAt: Date.now() }));
@@ -127,7 +146,7 @@ export function Mascot({ label, moods, update, onUpdate }: {
   const lastPointer = useRef(0);
   const lastCurious = useRef(0);
 
-  const mood: MascotMood = mode === 'dragging' ? 'scared' : mascotMood(state, now, !!update);
+  const mood: MascotMood = hibernating ? 'hibernating' : mode === 'dragging' ? 'scared' : mascotMood(state, now, !!update, active);
   const live = useRef({ mode, pos, mood });
   live.current = { mode, pos, mood };
 
@@ -175,6 +194,28 @@ export function Mascot({ label, moods, update, onUpdate }: {
   actions.current = { wander, goHome, react };
 
   useEffect(() => onMascotSignal(signal => actions.current.react(signal)), []);
+
+  // What keeps the robot awake is the user: keyboard, clicks, scrolling and mouse movement anywhere in the window
+  // (the signal is throttled). Terminal output and keep-alive traffic do not count.
+  useEffect(() => {
+    const busy = () => mascotSignal('activity');
+    const events = ['keydown', 'pointerdown', 'wheel', 'pointermove'] as const;
+    events.forEach(name => window.addEventListener(name, busy, { passive: true, capture: true }));
+    return () => events.forEach(name => window.removeEventListener(name, busy, { capture: true }));
+  }, []);
+  // Opening a session counts as activity, so the robot wakes up with it.
+  useEffect(() => { if (active) actions.current.react('activity'); }, [active]);
+
+  // A new colour every now and then, while awake and not hibernating.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.hidden || live.current.mood === 'hibernating' || live.current.mood === 'sleeping') return;
+      setColor(current => (current + 1) % mascotColors.length);
+    }, COLOR_EVERY);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => () => { window.clearTimeout(clicks.current.timer); window.clearTimeout(hintTimer.current); }, []);
 
   // A new update gets a celebration first; the alert stays afterwards until the user opens the version window.
   useEffect(() => {
@@ -264,7 +305,8 @@ export function Mascot({ label, moods, update, onUpdate }: {
   }
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
     const current = drag.current;
-    if (!current) return;
+    // A hibernating robot stays in its place.
+    if (!current || hibernating) return;
     if (!current.moved) {
       if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < 4) return;
       current.moved = true;
@@ -279,12 +321,44 @@ export function Mascot({ label, moods, update, onUpdate }: {
     const current = drag.current;
     drag.current = undefined;
     if (!current) return;
-    // A plain click only does something while there is news to tell: it opens the version window.
-    if (!current.moved) { if (update) onUpdate(); return; }
+    if (!current.moved) { countClick(); return; }
     // Put down somewhere else, it complains (or is dizzy after a long ride) and walks back to its place.
     react(Date.now() - current.started > DIZZY_AFTER ? 'dizzy' : 'angry');
     setMode('away');
     later(1500, goHome);
+  }
+
+  function showHint(text: string) {
+    window.clearTimeout(hintTimer.current);
+    setHint(text);
+    hintTimer.current = window.setTimeout(() => setHint(undefined), HINT_TIME);
+  }
+  /** Waits a moment after each click to tell a single click from a double or triple one. */
+  function countClick() {
+    const counter = clicks.current;
+    counter.count++;
+    window.clearTimeout(counter.timer);
+    counter.timer = window.setTimeout(() => {
+      const action = clickAction(counter.count);
+      counter.count = 0;
+      if (action === 'hibernate') {
+        const next = !hibernating;
+        setHibernating(next);
+        storePreference(HIBERNATION_PREFERENCE, next ? 'true' : null);
+        setHint(undefined);
+        if (next) { if (live.current.mode !== 'home') goHome(); } else react('happy');
+      } else if (hibernating) {
+        showHint(hints.wake);
+      } else if (action === 'jump') {
+        setHint(undefined);
+        react('celebrating');
+      } else if (update) {
+        onUpdate();
+      } else {
+        react(pick(clickReactions));
+        showHint(hints.disable);
+      }
+    }, CLICK_WINDOW);
   }
 
   const walking = mode === 'walking' || mode === 'returning';
@@ -292,11 +366,19 @@ export function Mascot({ label, moods, update, onUpdate }: {
   const look = { x: screenGaze.x * 1.5 * facing, y: screenGaze.y * 1.3 };
   const floating = mode !== 'home';
   const description = `${label}: ${moods[mood]}`;
+  const palette = mascotColors[color];
+  const style = { '--mascot-base': palette.body, '--mascot-base-shade': palette.shade,
+    ...(floating ? { left: pos.x, top: pos.y, transitionDuration: `${duration}ms` } : {}) } as CSSProperties;
+  const bubble = hint ?? (update && mode === 'home' ? update : undefined);
   return <span ref={home} className="mascot-home">
-    <div ref={robot} role={update ? 'button' : 'img'} tabIndex={update ? 0 : undefined} aria-label={description} title={description}
+    <div ref={robot} role="button" tabIndex={0} aria-label={description} title={description}
       className={`mascot mascot-${mood}${floating ? ' is-floating' : ''}${walking ? ' is-walking' : ''}${mode === 'dragging' ? ' is-dragging' : ''}`}
-      style={floating ? { left: pos.x, top: pos.y, transitionDuration: `${duration}ms` } : undefined}
-      onKeyDown={event => { if (update && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onUpdate(); } }}
+      style={style}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        countClick();
+      }}
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = undefined; }}>
       <svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true" style={facing < 0 ? { transform: 'scaleX(-1)' } : undefined}>
         <g className="mascot-body">
@@ -309,7 +391,7 @@ export function Mascot({ label, moods, update, onUpdate }: {
         </g>
         {mood === 'sleeping' && <g className="mascot-zzz"><text x="31" y="9">z</text><text x="35" y="4">z</text></g>}
       </svg>
-      {update && mode === 'home' && <span className="mascot-bubble" aria-hidden="true">{update}</span>}
+      {bubble && <span className={hint ? 'mascot-bubble mascot-hint' : 'mascot-bubble'} role="status">{bubble}</span>}
     </div>
   </span>;
 }

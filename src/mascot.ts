@@ -4,11 +4,11 @@ export const reactions = [
   'surprised', 'scared', 'embarrassed', 'bored', 'sleepy', 'sad', 'crying', 'angry', 'dizzy', 'alert',
 ] as const;
 export type Reaction = typeof reactions[number];
-export type MascotMood = Reaction | 'awake' | 'sleeping';
+export type MascotMood = Reaction | 'awake' | 'sleeping' | 'hibernating';
 export type MascotSignal = Reaction | 'activity';
 
-/** Time without terminal activity before the robot falls asleep, and the yawning just before it. */
-export const SLEEP_AFTER = 45_000;
+/** Time without user activity (keyboard or mouse) before the robot falls asleep, and the yawning just before it. */
+export const SLEEP_AFTER = 60_000;
 export const YAWN_BEFORE_SLEEP = 6_000;
 /** How long a reaction stays on screen. */
 export const REACTION_TIME = 2_600;
@@ -76,12 +76,28 @@ export function clampToWindow(point: Point, width: number, height: number, size:
 
 /**
  * A timed reaction wins; otherwise a pending update keeps the robot on alert until the user looks at it.
- * Without either, the robot yawns for a few seconds and then falls asleep.
+ * Without an active session the robot sleeps; with one it stays awake while the user works, yawns after
+ * a while without keyboard or mouse and falls asleep after a minute.
  */
-export function mascotMood(state: MascotState, now: number, updatePending = false): MascotMood {
+export function mascotMood(state: MascotState, now: number, updatePending = false, sessionActive = true): MascotMood {
   if (state.reaction && now < state.reactionUntil) return state.reaction;
   if (updatePending) return 'alert';
+  if (!sessionActive) return 'sleeping';
   const idle = now - state.activeAt;
   if (idle >= SLEEP_AFTER) return 'sleeping';
   return idle >= SLEEP_AFTER - YAWN_BEFORE_SLEEP ? 'sleepy' : 'awake';
+}
+
+/** Body colours the robot moves through over time; sad, angry and sleepy moods still tint it their own way. */
+export const mascotColors = [
+  { body: '#2bb3a3', shade: '#1f8c80' }, { body: '#7c6cf0', shade: '#5b4dc4' }, { body: '#f08a3c', shade: '#c46a26' },
+  { body: '#3d9be9', shade: '#2a78bb' }, { body: '#e2609a', shade: '#b84677' }, { body: '#5fbf4a', shade: '#459436' },
+  { body: '#e8b830', shade: '#b88f1c' },
+] as const;
+export const COLOR_EVERY = 90_000;
+
+/** How many clicks in a row: one reacts and shows the hint, two toggle hibernation, three jump for joy. */
+export type ClickAction = 'react' | 'hibernate' | 'jump';
+export function clickAction(clicks: number): ClickAction {
+  return clicks >= 3 ? 'jump' : clicks === 2 ? 'hibernate' : 'react';
 }

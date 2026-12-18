@@ -251,7 +251,6 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
       }
       queue.push(...steps);
       queuedCost += cost;
-      mascotSignal('activity');
       lastInput = performance.now();
       scheduleFlush();
     }
@@ -340,7 +339,6 @@ export function TerminalPane({ id, title, visible, focused, appearance, highligh
             return;
           }
           parsingOutput = true;
-          mascotSignal('activity');
           await new Promise<void>(resolve => model.write(message.subarray(1), resolve));
           parsingOutput = false;
           const plainText = output.push(message.subarray(1));
