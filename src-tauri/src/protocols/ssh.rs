@@ -875,7 +875,8 @@ mod tests {
 
     #[tokio::test]
     async fn legacy_ssh_uses_one_trust_prompt_and_verifies_before_authentication() {
-        tokio::time::timeout(Duration::from_secs(45), async {
+        // RSA key generation in debug builds takes from seconds to tens of seconds on CI runners; this limit only guards against hangs.
+        tokio::time::timeout(Duration::from_secs(180), async {
             let database = Arc::new(Database::open(Path::new(":memory:")).unwrap());
             let sessions = Sessions::default();
             let rsa = Algorithm::Rsa { hash: None };
