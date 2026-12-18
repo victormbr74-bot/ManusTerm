@@ -359,6 +359,7 @@ fn main() {
         .manage(Comparisons::default())
         .manage(session_script::SessionScripts::default())
         .manage(updater::PendingUpdate::default())
+        .manage(updater::ReleaseCache::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if window.label() == "main" {
@@ -439,6 +440,7 @@ fn main() {
             transcript_save,
             securecrt::securecrt_sessions_pick,
             updater::update_check,
+            updater::update_check_web,
             updater::update_install
         ])
         .build(context)

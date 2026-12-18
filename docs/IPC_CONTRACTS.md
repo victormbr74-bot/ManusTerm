@@ -22,6 +22,7 @@ A capability `main` autoriza apenas os comandos abaixo para a janela principal. 
 | `profile_delete` | `id` | Vazio |
 | `securecrt_sessions_pick` | Vazio. Abre o seletor nativo de pasta | `{files:[{path,text}],limited}` com até 2000 `.ini` de 1 MiB (32 MiB no total, 16 níveis, sem seguir links) ou nulo se cancelado |
 | `update_check` | Vazio. Consulta `releases/latest` do repositório no GitHub | `{current,latest,available,installable,edition,notes,page}` |
+| `update_check_web` | `release`: JSON da API do GitHub obtido pela interface (rede do navegador) | Mesmo formato de `update_check` |
 | `update_check` (sem API) | Se a API do GitHub recusar, lê a tag pelo redirecionamento de `releases/latest` e a lista de arquivos pelo `SHA256SUMS.txt` | Mesmo formato, com `notes` vazio |
 | `update_install` | `version` igual à mais recente e maior que a atual; `when` = `now` ou `exit` | Vazio. Baixa o pacote da edição em uso e confere o SHA-256 com `SHA256SUMS.txt`. `now` aplica e encerra o app; `exit` guarda e aplica quando o app fecha, sem encerrar as sessões |
 | `transcript_save` | `transcript` UTF-8, máximo de 4 MiB | `true` salvo, `false` cancelado |

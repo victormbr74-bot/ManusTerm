@@ -35,6 +35,7 @@ fn main() {
         "transcript_save",
         "securecrt_sessions_pick",
         "update_check",
+        "update_check_web",
         "update_install",
     ];
     tauri_build::try_build(

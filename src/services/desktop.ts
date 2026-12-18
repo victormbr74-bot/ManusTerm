@@ -34,7 +34,22 @@ export type UpdateInfo = {
 
 export const native = isTauri;
 export const desktop = {
-  checkUpdate: () => invoke<UpdateInfo>('update_check'),
+  /**
+   * Asks GitHub for the latest release through the webview first: it uses the browser's network settings (proxy
+   * scripts, VPN, proxy login, company certificates). When that fails, the backend tries with the system curl,
+   * and its error, with curl's own detail, is the one reported.
+   */
+  checkUpdate: async () => {
+    try {
+      const response = await fetch('https://api.github.com/repos/victormbr74-bot/ManusTerm/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store', signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      return await invoke<UpdateInfo>('update_check_web', { release: await response.text() });
+    } catch {
+      return invoke<UpdateInfo>('update_check');
+    }
+  },
   installUpdate: (version: string, when: 'now' | 'exit') => invoke<void>('update_install', { version, when }),
   start: (request: Connection, { cols, rows }: Dimensions = defaultSshTerminal) =>
     invoke<Start>('terminal_start', { request, dimensions: { cols, rows } }),

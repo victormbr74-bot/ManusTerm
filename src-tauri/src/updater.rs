@@ -51,7 +51,7 @@ pub struct UpdateInfo {
     page: String,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Asset {
     name: String,
     url: String,
@@ -70,7 +70,7 @@ pub struct Staged {
 #[derive(Default)]
 pub struct PendingUpdate(Mutex<Option<Staged>>);
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Release {
     tag: String,
     version: (u64, u64, u64),
@@ -197,13 +197,98 @@ fn proxy_from_scutil(output: &str) -> Option<String> {
     ))
 }
 
-/// The proxy the browser would use for GitHub. On a company VPN this often comes from an automatic
-/// configuration script (PAC), which curl does not read, so Windows is asked through .NET, which resolves it.
-fn system_proxy() -> Option<String> {
-    static PROXY: OnceLock<Option<String>> = OnceLock::new();
-    PROXY
+/// What Windows reports, one item per line: `PROXY <address>` as .NET resolves it for GitHub, `PAC <address>`
+/// for an automatic configuration script and `SERVER <value>` for a fixed proxy.
+const WINDOWS_PROXY_SCRIPT: &str = "$u=[Uri]'https://api.github.com/'; try { $p=[System.Net.WebRequest]::GetSystemWebProxy().GetProxy($u); if ($p -and $p.AbsoluteUri -ne $u.AbsoluteUri) { 'PROXY ' + $p.AbsoluteUri } } catch {}; $k=Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings' -ErrorAction SilentlyContinue; if ($k.AutoConfigURL) { 'PAC ' + $k.AutoConfigURL }; if ($k.ProxyEnable -eq 1 -and $k.ProxyServer) { 'SERVER ' + $k.ProxyServer }";
+
+/// A fixed Windows proxy: `host:port`, or per protocol as `http=host:port;https=host:port`.
+fn proxy_from_server(value: &str) -> Option<String> {
+    let value = value.trim();
+    let address = if value.contains('=') {
+        let entry = |scheme: &str| {
+            value
+                .split(';')
+                .find_map(|part| part.trim().strip_prefix(&format!("{scheme}=")))
+        };
+        entry("https").or_else(|| entry("http"))?
+    } else {
+        value
+    };
+    if address.contains("://") {
+        clean_proxy(address)
+    } else {
+        clean_proxy(&format!("http://{address}"))
+    }
+}
+
+/// The proxies a PAC script names (`PROXY host:port`), in order. curl cannot run the script, so every proxy
+/// it mentions is tried; HTTPS inspection or the proxy itself still decide what goes through.
+fn proxies_from_pac(script: &str) -> Vec<String> {
+    let mut proxies = Vec::new();
+    let mut rest = script;
+    while let Some(index) = rest.find("PROXY") {
+        rest = &rest[index + 5..];
+        let address: String = rest
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || ".-_:".contains(*c))
+            .collect();
+        if address.contains(':')
+            && let Some(proxy) = clean_proxy(&format!("http://{address}"))
+            && !proxies.contains(&proxy)
+        {
+            proxies.push(proxy);
+        }
+        if proxies.len() == 4 {
+            break;
+        }
+    }
+    proxies
+}
+
+/// Downloads the PAC script itself. It usually lives on an internal HTTP server, so plain HTTP is allowed here,
+/// for this one small text file only.
+fn download_pac(address: &str) -> Option<String> {
+    let valid = (address.starts_with("http://") || address.starts_with("https://"))
+        && address.len() <= 512
+        && address
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-_:/?=&%~".contains(c));
+    if !valid {
+        return None;
+    }
+    let mut command = Command::new(system_root().join("System32").join("curl.exe"));
+    command.args([
+        "--fail",
+        "--silent",
+        "--location",
+        "--max-redirs",
+        "3",
+        "--max-time",
+        "15",
+        "--max-filesize",
+        "1048576",
+        "--noproxy",
+        "*",
+    ]);
+    command.arg(address);
+    hide_window(&mut command);
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The proxies the browser could use for GitHub, best guess first. On a company VPN they usually come from an
+/// automatic configuration script (PAC), which curl does not read: Windows is asked through .NET, which runs the
+/// script, and the script is also read directly for the proxies it names. On macOS, `scutil --proxy` answers.
+fn system_proxies() -> Vec<String> {
+    static PROXIES: OnceLock<Vec<String>> = OnceLock::new();
+    PROXIES
         .get_or_init(|| {
-            let mut command = if cfg!(windows) {
+            let mut proxies = Vec::new();
+            if cfg!(windows) {
                 let mut command = Command::new(
                     system_root().join("System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
                 );
@@ -211,24 +296,36 @@ fn system_proxy() -> Option<String> {
                     "-NoProfile",
                     "-NonInteractive",
                     "-Command",
-                    "$u=[Uri]'https://api.github.com/'; $p=[System.Net.WebRequest]::GetSystemWebProxy().GetProxy($u); if ($p -and $p.AbsoluteUri -ne $u.AbsoluteUri) { $p.AbsoluteUri }",
+                    WINDOWS_PROXY_SCRIPT,
                 ]);
-                command
+                hide_window(&mut command);
+                let Ok(output) = command.output() else {
+                    return proxies;
+                };
+                for line in String::from_utf8_lossy(&output.stdout).lines() {
+                    let found = match line.trim().split_once(' ') {
+                        Some(("PROXY", value)) => clean_proxy(value).into_iter().collect(),
+                        Some(("SERVER", value)) => proxy_from_server(value).into_iter().collect(),
+                        Some(("PAC", value)) => download_pac(value.trim())
+                            .map(|script| proxies_from_pac(&script))
+                            .unwrap_or_default(),
+                        _ => Vec::new(),
+                    };
+                    for proxy in found {
+                        if !proxies.contains(&proxy) {
+                            proxies.push(proxy);
+                        }
+                    }
+                }
             } else if cfg!(target_os = "macos") {
                 let mut command = Command::new("/usr/sbin/scutil");
                 command.arg("--proxy");
-                command
-            } else {
-                return None;
-            };
-            hide_window(&mut command);
-            let output = command.output().ok()?;
-            let text = String::from_utf8_lossy(&output.stdout);
-            if cfg!(windows) {
-                clean_proxy(&text)
-            } else {
-                proxy_from_scutil(&text)
+                if let Ok(output) = command.output() {
+                    proxies.extend(proxy_from_scutil(&String::from_utf8_lossy(&output.stdout)));
+                }
             }
+            proxies.truncate(5);
+            proxies
         })
         .clone()
 }
@@ -239,23 +336,23 @@ fn system_proxy() -> Option<String> {
 /// `--ssl-revoke-best-effort` (older curl builds reject the option, hence the variant without it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Route {
-    proxy: bool,
+    /// Index into [`system_proxies`]; `None` goes directly.
+    proxy: Option<usize>,
     lenient_revocation: bool,
 }
 
 fn routes() -> Vec<Route> {
     let mut routes = Vec::new();
-    let proxies: &[bool] = if system_proxy().is_some() {
+    let proxies: Vec<Option<usize>> = (0..system_proxies().len())
+        .map(Some)
+        .chain([None])
+        .collect();
+    let revocation: &[bool] = if cfg!(windows) {
         &[true, false]
     } else {
         &[false]
     };
-    let revocation: &[bool] = if cfg!(windows) {
-        &[false, true]
-    } else {
-        &[false]
-    };
-    for &proxy in proxies {
+    for proxy in proxies {
         for &lenient_revocation in revocation {
             routes.push(Route {
                 proxy,
@@ -278,10 +375,19 @@ fn run_curl(code: &str, configure: impl Fn(&mut Command)) -> AppResult<std::proc
         order.insert(0, working);
     }
     let mut detail = String::new();
+    // A path that already failed for a network reason is not tried again with strict revocation: that variant only
+    // exists for curl builds that reject `--ssl-revoke-best-effort` (exit code 2), and would just wait again.
+    let mut unreachable: Vec<Option<usize>> = Vec::new();
     for route in order {
+        if !route.lenient_revocation && unreachable.contains(&route.proxy) {
+            continue;
+        }
         let mut command = curl(route);
         configure(&mut command);
         let output = command.output().map_err(|_| format!("{code}: curl"))?;
+        if route.lenient_revocation && output.status.code() != Some(2) && !output.status.success() {
+            unreachable.push(route.proxy);
+        }
         if output.status.success() {
             if let Ok(mut working) = WORKING_ROUTE.lock() {
                 *working = Some(route);
@@ -307,7 +413,10 @@ fn curl(route: Route) -> Command {
         PathBuf::from("/usr/bin/curl")
     };
     let mut command = Command::new(program);
-    if let (true, Some(proxy)) = (route.proxy, system_proxy()) {
+    if let Some(proxy) = route
+        .proxy
+        .and_then(|index| system_proxies().get(index).cloned())
+    {
         // An empty user makes curl answer proxy authentication with the Windows login (NTLM or Kerberos).
         command.args(["--proxy", &proxy, "--proxy-anyauth", "--proxy-user", ":"]);
     }
@@ -326,7 +435,7 @@ fn curl(route: Route) -> Command {
         "--max-redirs",
         "5",
         "--connect-timeout",
-        "20",
+        "10",
         "--user-agent",
         "ManusTerm-Updater",
     ]);
@@ -507,12 +616,47 @@ fn current_version(app: &AppHandle) -> (String, (u64, u64, u64)) {
     (current, version)
 }
 
+/// The release last read by a check, so the installation can use it when curl cannot reach GitHub.
+#[derive(Default)]
+pub struct ReleaseCache(Mutex<Option<Release>>);
+
+fn remember(app: &AppHandle, release: &Release) {
+    if let Some(cache) = app.try_state::<ReleaseCache>()
+        && let Ok(mut cached) = cache.0.lock()
+    {
+        *cached = Some(release.clone());
+    }
+}
+
+fn cached_release(app: &AppHandle) -> Option<Release> {
+    app.try_state::<ReleaseCache>()
+        .and_then(|cache| cache.0.lock().ok().and_then(|cached| cached.clone()))
+}
+
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> AppResult<UpdateInfo> {
     let release = tokio::task::spawn_blocking(latest_release)
         .await
         .map_err(|_| "updateCheck")??;
-    let (current, version) = current_version(&app);
+    remember(&app, &release);
+    Ok(update_info(&app, release))
+}
+
+/// The same check with the release JSON the interface fetched from the GitHub API itself. The webview uses the
+/// browser's network settings (proxy scripts, VPN, proxy login and company certificates), which reach GitHub on
+/// networks where curl cannot.
+#[tauri::command]
+pub fn update_check_web(app: AppHandle, release: String) -> AppResult<UpdateInfo> {
+    if release.len() as u64 > MAX_RELEASE_JSON {
+        return Err("updateCheck".into());
+    }
+    let release = parse_release(release.as_bytes())?;
+    remember(&app, &release);
+    Ok(update_info(&app, release))
+}
+
+fn update_info(app: &AppHandle, release: Release) -> UpdateInfo {
+    let (current, version) = current_version(app);
     let edition = current_edition();
     let installable = asset_name(edition, architecture())
         .is_some_and(|name| release.assets.iter().any(|asset| asset.name == name))
@@ -520,7 +664,7 @@ pub async fn update_check(app: AppHandle) -> AppResult<UpdateInfo> {
             .assets
             .iter()
             .any(|asset| asset.name == "SHA256SUMS.txt");
-    Ok(UpdateInfo {
+    UpdateInfo {
         current,
         latest: release.tag.trim_start_matches('v').to_owned(),
         available: release.version > version,
@@ -528,6 +672,77 @@ pub async fn update_check(app: AppHandle) -> AppResult<UpdateInfo> {
         edition,
         notes: release.notes,
         page: release.page,
+    }
+}
+
+/// Downloads `url` through a hidden webview window, which uses the browser's network settings. GitHub serves
+/// release files as attachments, so loading the address starts a download, saved straight to `destination`.
+fn web_download(app: &AppHandle, url: &str, destination: &Path) -> AppResult<()> {
+    static WINDOWS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let address: tauri::Url = url.parse().map_err(|_| "updateDownload")?;
+    let _ = std::fs::remove_file(destination);
+    let (sender, receiver) = std::sync::mpsc::channel::<Option<bool>>();
+    let sender = Mutex::new(sender);
+    let target = destination.to_path_buf();
+    let label = format!(
+        "updater-{}",
+        WINDOWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    let window = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(address))
+        .visible(false)
+        .on_download(move |_, event| {
+            let message = match event {
+                tauri::webview::DownloadEvent::Requested { destination, .. } => {
+                    *destination = target.clone();
+                    None
+                }
+                tauri::webview::DownloadEvent::Finished { success, .. } => Some(success),
+                _ => return true,
+            };
+            if let Ok(sender) = sender.lock() {
+                let _ = sender.send(message);
+            }
+            true
+        })
+        .build()
+        .map_err(|_| "updateDownload: webview")?;
+    // The download has to start within a minute; then it may take as long as a large file needs.
+    let started = receiver.recv_timeout(std::time::Duration::from_secs(60));
+    let finished = match started {
+        Ok(Some(success)) => Ok(Some(success)),
+        Ok(None) => receiver.recv_timeout(std::time::Duration::from_secs(1800)),
+        Err(error) => Err(error),
+    };
+    let _ = window.destroy();
+    match finished {
+        Ok(Some(true)) if destination.is_file() => Ok(()),
+        _ => {
+            let _ = std::fs::remove_file(destination);
+            Err("updateDownload: webview".into())
+        }
+    }
+}
+
+/// Saves a release file to `path`, through the webview first and with curl when that fails.
+fn fetch_file(app: &AppHandle, url: &str, path: &Path, limit: u64) -> AppResult<()> {
+    web_download(app, url, path).or_else(|web_error| {
+        run_curl("updateDownload", |command| {
+            command
+                .args([
+                    "--max-filesize",
+                    &limit.to_string(),
+                    "--max-time",
+                    "1800",
+                    "--output",
+                ])
+                .arg(path)
+                .arg(url);
+        })
+        .map(|_| ())
+        .map_err(|curl_error| {
+            let _ = std::fs::remove_file(path);
+            format!("{curl_error} / {web_error}")
+        })
     })
 }
 
@@ -559,23 +774,8 @@ fn file_digest(path: &Path) -> AppResult<String> {
 }
 
 /// Downloads the asset to `path` and keeps it only when its size and SHA-256 match the release.
-fn download(asset: &Asset, digest: &str, path: &Path) -> AppResult<()> {
-    let _ = std::fs::remove_file(path);
-    run_curl("updateDownload", |command| {
-        command
-            .args([
-                "--max-filesize",
-                &MAX_ASSET.to_string(),
-                "--max-time",
-                "1800",
-                "--output",
-            ])
-            .arg(path)
-            .arg(&asset.url);
-    })
-    .inspect_err(|_| {
-        let _ = std::fs::remove_file(path);
-    })?;
+fn download(app: &AppHandle, asset: &Asset, digest: &str, path: &Path) -> AppResult<()> {
+    fetch_file(app, &asset.url, path, MAX_ASSET)?;
     let size = std::fs::metadata(path).map(|metadata| metadata.len()).ok();
     let expected = asset.size.is_none_or(|expected| size == Some(expected));
     if !expected || size.is_none_or(|size| size == 0) {
@@ -702,8 +902,12 @@ fn apply(staged: &Staged, relaunch: bool) -> AppResult<()> {
 }
 
 /// Downloads and verifies the update for the running edition, ready to be applied.
-fn prepare(expected: &str) -> AppResult<Staged> {
-    let release = latest_release()?;
+fn prepare(app: &AppHandle, expected: &str) -> AppResult<Staged> {
+    // The release the last check read, when it is the one being installed; GitHub again otherwise.
+    let release = match cached_release(app) {
+        Some(release) if release.tag.trim_start_matches('v') == expected => release,
+        _ => latest_release()?,
+    };
     if release.tag.trim_start_matches('v') != expected {
         return Err("updateCheck".into());
     }
@@ -722,21 +926,29 @@ fn prepare(expected: &str) -> AppResult<Staged> {
         .iter()
         .find(|asset| asset.name == "SHA256SUMS.txt")
         .ok_or("updateIntegrity")?;
-    let checksums = fetch(&sums.url, MAX_CHECKSUMS, 60)?;
+    let sums_file =
+        std::env::temp_dir().join(format!("ManusTerm-SHA256SUMS-{}.txt", std::process::id()));
+    fetch_file(app, &sums.url, &sums_file, MAX_CHECKSUMS)?;
+    let checksums = std::fs::read(&sums_file).map_err(|_| "updateIntegrity");
+    let _ = std::fs::remove_file(&sums_file);
+    let checksums = checksums?;
+    if checksums.len() as u64 > MAX_CHECKSUMS {
+        return Err("updateIntegrity".into());
+    }
     let digest = expected_digest(&String::from_utf8_lossy(&checksums), &asset.name)
         .ok_or("updateIntegrity")?;
 
     let file = match edition {
         Edition::WindowsPortable => {
             let downloaded = with_suffix(&executable()?, ".download");
-            download(asset, &digest, &downloaded)?;
+            download(app, asset, &digest, &downloaded)?;
             downloaded
         }
         Edition::WindowsSetup | Edition::WindowsMsi => {
             let folder = installer_folder();
             std::fs::create_dir_all(&folder).map_err(|_| "updateWrite")?;
             let installer = folder.join(&asset.name);
-            download(asset, &digest, &installer)?;
+            download(app, asset, &digest, &installer)?;
             installer
         }
         Edition::MacApp | Edition::MacPortable => {
@@ -745,7 +957,7 @@ fn prepare(expected: &str) -> AppResult<Staged> {
             let _ = std::fs::remove_dir_all(&work);
             std::fs::create_dir_all(&work).map_err(|_| "updateWrite")?;
             let archive = work.join(&asset.name);
-            download(asset, &digest, &archive)?;
+            download(app, asset, &digest, &archive)?;
             extract_mac_bundle(&archive, &work)?
         }
         Edition::Unsupported => return Err("updateUnsupported".into()),
@@ -764,7 +976,8 @@ pub async fn update_install(app: AppHandle, version: String, when: String) -> Ap
     {
         return Err("updateCheck".into());
     }
-    let staged = tokio::task::spawn_blocking(move || prepare(&version))
+    let preparing = app.clone();
+    let staged = tokio::task::spawn_blocking(move || prepare(&preparing, &version))
         .await
         .map_err(|_| "updateInstall")??;
     if when == "exit" {
@@ -901,6 +1114,24 @@ mod tests {
             proxy_from_scutil("<dictionary> {\n  HTTPSEnable : 0\n}"),
             None
         );
+        assert_eq!(
+            proxy_from_server("proxy.empresa:3128").as_deref(),
+            Some("http://proxy.empresa:3128")
+        );
+        assert_eq!(
+            proxy_from_server("http=web:80;https=seguro:8443").as_deref(),
+            Some("http://seguro:8443")
+        );
+        let pac = r#"function FindProxyForURL(url, host) {
+            if (isPlainHostName(host)) return "DIRECT";
+            if (shExpMatch(host, "*.github.com")) return "PROXY proxy1.telemar:8080; PROXY proxy2.telemar:8080; DIRECT";
+            return "PROXY proxy1.telemar:8080";
+        }"#;
+        assert_eq!(
+            proxies_from_pac(pac),
+            ["http://proxy1.telemar:8080", "http://proxy2.telemar:8080"]
+        );
+        assert!(proxies_from_pac("return \"DIRECT\";").is_empty());
     }
 
     #[test]

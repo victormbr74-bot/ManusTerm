@@ -1,5 +1,9 @@
 # Histórico
 
+## Não publicado
+
+- Atualizações em redes com proxy por script automático (PAC), como a VPN corporativa: a consulta e o download passam a usar a mesma rede do navegador (WebView2), com o curl como alternativa, que agora também lê o PAC e tenta os proxies dele.
+
 ## 0.1.9
 
 - Robô: um clique reage e mostra como desativá-lo, dois cliques o deixam hibernando (cinza e parado, até novos dois cliques) e três cliques o fazem pular de felicidade. A cor muda de tempos em tempos.
