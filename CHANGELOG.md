@@ -1,5 +1,9 @@
 # Histórico
 
+## Não publicado
+
+- Download da atualização na VPN corporativa: a janela oculta do navegador usa a pasta de dados da edição portátil, e entra um novo caminho pelo próprio Windows (proxy do sistema com PAC e login do Windows) antes do curl. O erro mostra o motivo de cada caminho.
+
 ## 0.1.11
 
 - O robô apronta de vez em quando: destrói, carrega para outro canto ou esconde um elemento da tela, ou come a seta do mouse. Tudo volta ao lugar quando a cena termina; a seta volta ao clicar ou digitar. Nunca durante a digitação, com janelas abertas ou hibernado.

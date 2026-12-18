@@ -688,8 +688,18 @@ fn web_download(app: &AppHandle, url: &str, destination: &Path) -> AppResult<()>
         "updater-{}",
         WINDOWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
-    let window = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(address))
-        .visible(false)
+    let builder =
+        tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(address))
+            .visible(false);
+    // The portable edition keeps its browser data next to the executable; a window with another data folder
+    // cannot share the running browser engine, as the comparison window also shows.
+    #[cfg(all(windows, feature = "portable"))]
+    let builder = builder.data_directory(
+        crate::portable_data_path()
+            .map_err(|_| "updateDownload: webview data")?
+            .join("webview"),
+    );
+    let window = builder
         .on_download(move |_, event| {
             let message = match event {
                 tauri::webview::DownloadEvent::Requested { destination, .. } => {
@@ -705,45 +715,118 @@ fn web_download(app: &AppHandle, url: &str, destination: &Path) -> AppResult<()>
             true
         })
         .build()
-        .map_err(|_| "updateDownload: webview")?;
+        .map_err(|error| format!("updateDownload: webview window ({error})"))?;
     // The download has to start within a minute; then it may take as long as a large file needs.
     let started = receiver.recv_timeout(std::time::Duration::from_secs(60));
     let finished = match started {
         Ok(Some(success)) => Ok(Some(success)),
-        Ok(None) => receiver.recv_timeout(std::time::Duration::from_secs(1800)),
-        Err(error) => Err(error),
+        Ok(None) => receiver
+            .recv_timeout(std::time::Duration::from_secs(1800))
+            .map_err(|_| "webview download timed out"),
+        Err(_) => Err("webview download did not start"),
     };
     let _ = window.destroy();
-    match finished {
-        Ok(Some(true)) if destination.is_file() => Ok(()),
-        _ => {
-            let _ = std::fs::remove_file(destination);
-            Err("updateDownload: webview".into())
-        }
+    let result = match finished {
+        Ok(Some(true)) if destination.is_file() => return Ok(()),
+        Ok(Some(true)) => "webview download left no file",
+        Ok(_) => "webview download interrupted",
+        Err(reason) => reason,
+    };
+    let _ = std::fs::remove_file(destination);
+    Err(format!("updateDownload: {result}"))
+}
+
+/// Downloads through Windows' own HTTP stack (.NET in Windows PowerShell): it applies the system proxy, PAC
+/// scripts included, and answers proxy authentication with the Windows login. The address and destination go
+/// through environment variables, never through the command line.
+fn windows_download(url: &str, destination: &Path) -> AppResult<()> {
+    const SCRIPT: &str = "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $w=New-Object System.Net.WebClient; $p=[System.Net.WebRequest]::GetSystemWebProxy(); $p.Credentials=[System.Net.CredentialCache]::DefaultNetworkCredentials; $w.Proxy=$p; $w.UseDefaultCredentials=$true; $w.Headers.Add('User-Agent','ManusTerm-Updater'); try { $w.DownloadFile($env:MANUSTERM_UPDATE_URL, $env:MANUSTERM_UPDATE_FILE) } catch { [Console]::Error.WriteLine($_.Exception.GetBaseException().Message); exit 1 }";
+    if !cfg!(windows) {
+        return Err("updateDownload: windows only".into());
     }
+    let _ = std::fs::remove_file(destination);
+    let mut command =
+        Command::new(system_root().join("System32\\WindowsPowerShell\\v1.0\\powershell.exe"));
+    command
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .env("MANUSTERM_UPDATE_URL", url)
+        .env("MANUSTERM_UPDATE_FILE", destination)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    hide_window(&mut command);
+    let mut child = command.spawn().map_err(|_| "updateDownload: windows")?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1800);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    if status.is_some_and(|status| status.success()) && destination.is_file() {
+        return Ok(());
+    }
+    let mut message = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut message);
+    }
+    let _ = std::fs::remove_file(destination);
+    let detail: String = message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("timed out")
+        .chars()
+        .take(200)
+        .collect();
+    Err(format!("updateDownload: windows: {detail}"))
 }
 
 /// Saves a release file to `path`, through the webview first and with curl when that fails.
 fn fetch_file(app: &AppHandle, url: &str, path: &Path, limit: u64) -> AppResult<()> {
-    web_download(app, url, path).or_else(|web_error| {
-        run_curl("updateDownload", |command| {
-            command
-                .args([
-                    "--max-filesize",
-                    &limit.to_string(),
-                    "--max-time",
-                    "1800",
-                    "--output",
-                ])
-                .arg(path)
-                .arg(url);
-        })
-        .map(|_| ())
-        .map_err(|curl_error| {
+    let mut failures = Vec::new();
+    let detail = |error: String| {
+        error
+            .trim_start_matches("updateDownload: ")
+            .trim_start_matches("updateCheck: ")
+            .to_owned()
+    };
+    match web_download(app, url, path) {
+        Ok(()) => return Ok(()),
+        Err(error) => failures.push(detail(error)),
+    }
+    if cfg!(windows) {
+        match windows_download(url, path) {
+            Ok(()) => return Ok(()),
+            Err(error) => failures.push(detail(error)),
+        }
+    }
+    let curl = run_curl("updateDownload", |command| {
+        command
+            .args([
+                "--max-filesize",
+                &limit.to_string(),
+                "--max-time",
+                "1800",
+                "--output",
+            ])
+            .arg(path)
+            .arg(url);
+    });
+    match curl {
+        Ok(_) => Ok(()),
+        Err(error) => {
             let _ = std::fs::remove_file(path);
-            format!("{curl_error} / {web_error}")
-        })
-    })
+            failures.push(detail(error));
+            Err(format!("updateDownload: {}", failures.join(" / ")))
+        }
+    }
 }
 
 fn expected_digest(checksums: &str, name: &str) -> Option<String> {
