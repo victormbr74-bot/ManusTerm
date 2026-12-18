@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.9
 
 - Robô: um clique reage e mostra como desativá-lo, dois cliques o deixam hibernando (cinza e parado, até novos dois cliques) e três cliques o fazem pular de felicidade. A cor muda de tempos em tempos.
 - O robô dorme quando não há sessão ativa e, com sessão, só depois de 1 minuto sem teclado ou mouse do usuário. A saída do terminal e o keep-alive não o mantêm mais acordado.
