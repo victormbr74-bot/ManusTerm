@@ -43,7 +43,7 @@ test('loads and saves macOS portable preferences through the desktop store', asy
   });
   await page.goto('/');
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByText('ManusTerm 0.1.12', { exact: true })).toBeVisible();
+  await expect(page.getByText('ManusTerm 0.1.13', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Aparência').selectOption('dark');
   await expect.poll(() => page.evaluate(() =>

@@ -1,6 +1,6 @@
 # Histórico
 
-## Não publicado
+## 0.1.13
 
 - Um clique no robô consulta a atualização: ele fica em dúvida e responde no balão se está tudo em dia, se há versão nova ou se não conseguiu consultar, lembrando que dois cliques o desativam.
 - Aviso de versão nova mais visível: balão "Nova versão X! Clique em mim", pulinho a cada meio minuto até ser visto e novo aviso a cada consulta, agora de hora em hora, se a versão foi adiada.
